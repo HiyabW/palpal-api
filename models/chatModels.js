@@ -21,5 +21,7 @@ const ChatSchema = new Schema({
     }
 })
 
+ChatSchema.index({ from: 1, to: 1, date: -1 })
+
 const Chat = mongoose.model('chat', ChatSchema)
 module.exports = Chat
