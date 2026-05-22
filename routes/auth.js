@@ -34,13 +34,9 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
     res.cookie('refreshToken', refreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: 'None',
+        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
         maxAge: 7 * 24 * 60 * 60 * 1000
     })
-
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
 
     res.send({ accessToken, id })
 }))
@@ -63,13 +59,10 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     res.cookie('refreshToken', refreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: 'None',
+        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
         maxAge: 7 * 24 * 60 * 60 * 1000
     })
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ accessToken, gender, id })
 }))
 
@@ -117,9 +110,6 @@ router.post('/survey', verifyAccessToken, asyncHandler(async (req, res, next) =>
         { $set: allowedFields }
     )
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ updated })
 }))
 
@@ -134,7 +124,7 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
     res.cookie('refreshToken', newRefreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: 'None',
+        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
         maxAge: 7 * 24 * 60 * 60 * 1000
     })
 

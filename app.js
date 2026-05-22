@@ -21,6 +21,7 @@ const corsOptions = {
     origin: true,
     credentials: true
 }
+app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
 app.use(cookieParser())
 app.use(express.json({ limit: "1mb" }))
@@ -50,9 +51,6 @@ app.use((err, req, res, next) => {
         path: req.path,
         method: req.method,
     }))
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     const message = status >= 500 ? 'Internal server error' : err.message
     res.status(status)
     res.send({
