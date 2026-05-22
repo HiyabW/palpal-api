@@ -2,16 +2,17 @@ const express = require('express')
 const router = express.Router()
 const Match = require('../models/matchModels')
 const { ObjectId } = require('mongodb')
+const asyncHandler = require('../helpers/asyncHandler')
 
-router.post('/saveMatch', async (req, res, next) => {
-    const match = new Match(req.body)
+router.post('/saveMatch', asyncHandler(async (req, res, next) => {
+    const match = new Match({ ...req.body, from: req.user._id })
     const savedMatch = await match.save()
 
     res.send({ savedMatch })
-})
+}))
 
-router.post('/getMatch', async (req, res, next) => {
-    const from = ObjectId.createFromHexString(req.body.from)
+router.post('/getMatch', asyncHandler(async (req, res, next) => {
+    const from = ObjectId.createFromHexString(req.user._id)
     const to = ObjectId.createFromHexString(req.body.to)
 
     console.log({ from, to, isAMatch: true })
@@ -25,10 +26,10 @@ router.post('/getMatch', async (req, res, next) => {
     else {
         res.send({ isAMatch: false })
     }
-})
+}))
 
-router.post('/unmatch', async (req, res, next) => {
-    const from = ObjectId.createFromHexString(req.body.from)
+router.post('/unmatch', asyncHandler(async (req, res, next) => {
+    const from = ObjectId.createFromHexString(req.user._id)
     const to = ObjectId.createFromHexString(req.body.to)
     res.setHeader("Access-Control-Allow-Origin", '*')
         res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
@@ -42,6 +43,6 @@ router.post('/unmatch', async (req, res, next) => {
     else {
         res.send({ isAMatch: false })
     }
-})
+}))
 
 module.exports = router;
