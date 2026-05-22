@@ -83,6 +83,8 @@ const UserSchema = new Schema({
     // },
 })
 
+UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
+
 function isBcryptHash(value) {
     return typeof value === 'string' && /^\$2[aby]\$/.test(value)
 }
