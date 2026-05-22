@@ -138,6 +138,14 @@ function isAllowedImageUrl(imageUrl) {
         && !imageUrl.startsWith('data:')
 }
 
+function isOwnedImageKey(userId, key) {
+    if (!key || !userId) {
+        return false
+    }
+
+    return key.startsWith(`profiles/${userId.toString()}/`)
+}
+
 module.exports = {
     ALLOWED_CONTENT_TYPES,
     buildObjectKey,
@@ -146,6 +154,7 @@ module.exports = {
     deleteObject,
     extractKeyFromUrl,
     isAllowedImageUrl,
+    isOwnedImageKey,
     uploadBuffer,
     validateContentType,
 }

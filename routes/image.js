@@ -8,6 +8,7 @@ const {
     deleteObject,
     extractKeyFromUrl,
     isAllowedImageUrl,
+    isOwnedImageKey,
     validateContentType,
 } = require('../helpers/storage')
 
@@ -56,6 +57,35 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
         const image = new Image({ owner: req.user._id, image: imageUrl })
         await image.save()
     }
+
+    res.send({ success: true })
+}));
+
+router.post('/deleteImage', asyncHandler(async (req, res, next) => {
+    const { imageUrl } = req.body
+    const userId = req.user._id.toString()
+
+    if (!imageUrl || typeof imageUrl !== 'string') {
+        const error = new Error('imageUrl is required')
+        error.status = 400
+        throw error
+    }
+
+    if (!isAllowedImageUrl(imageUrl)) {
+        const error = new Error('Image URL is not from the configured object storage bucket')
+        error.status = 400
+        throw error
+    }
+
+    const key = extractKeyFromUrl(imageUrl)
+    if (!key || !isOwnedImageKey(userId, key)) {
+        const error = new Error('You can only delete your own profile images')
+        error.status = 403
+        throw error
+    }
+
+    await deleteObject(key)
+    await Image.deleteOne({ owner: req.user._id, image: imageUrl })
 
     res.send({ success: true })
 }));
