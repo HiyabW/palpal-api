@@ -1,0 +1,304 @@
+const { ObjectId } = require('mongodb')
+
+const EXCLUDED_USER_ID = new ObjectId('673eed0fd24e7b1c05d6616e')
+
+const PLURAL_TO_SINGULAR_GENDER = {
+    Women: 'Woman',
+    Men: 'Man',
+    'Non binary': 'Non binary',
+}
+
+function mapGenderPreferences(genderPreferences = []) {
+    return genderPreferences.map((gender) => PLURAL_TO_SINGULAR_GENDER[gender] || gender)
+}
+
+function getAge(today, birthday) {
+    const birthDate = new Date(birthday)
+    let age = today.getFullYear() - birthDate.getFullYear()
+    const monthDiff = today.getMonth() - birthDate.getMonth()
+
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+        age--
+    }
+
+    return age
+}
+
+function isInSameMonth(date1, date2) {
+    const dateObj1 = new Date(date1)
+    const dateObj2 = new Date(date2)
+    return dateObj1.getMonth() === dateObj2.getMonth()
+}
+
+function hasOverlap(arr1 = [], arr2 = []) {
+    return arr1.some((item) => arr2.includes(item))
+}
+
+function computeScore(currUser, candidate, today = new Date()) {
+    let score = 0
+    const currUserBudgetMax = currUser.budget[0].max
+    const userBudgetMax = candidate.budget[0].max
+    const userAge = getAge(today, candidate.age)
+
+    if (userAge >= currUser.agePreferences[0].min && userAge <= currUser.agePreferences[0].max) {
+        score += 5
+    }
+    if (Math.abs(currUserBudgetMax - userBudgetMax) <= 200) {
+        score += 5
+    }
+    if (isInSameMonth(currUser.expectedMoveOut, candidate.expectedMoveOut)) {
+        score += 5
+    }
+    if (hasOverlap(currUser.leaseType, candidate.leaseType)) {
+        score += 5
+    }
+    if (currUser.cleanlinessPreferences === candidate.cleanlinessPreferences) {
+        score += 3
+    }
+    if (currUser.guestPreferences === candidate.guestPreferences) {
+        score += 3
+    }
+    if (currUser.petPreferences === candidate.petPreferences) {
+        score += 3
+    }
+    if (currUser.smokerPreferences === candidate.smokerPreferences) {
+        score += 3
+    }
+
+    for (let i = 0; i < currUser.hobbies.length; ++i) {
+        for (let j = 0; j < candidate.hobbies.length; ++j) {
+            if (candidate.hobbies[j] === currUser.hobbies[i]) {
+                score += 1
+            }
+        }
+    }
+
+    return score
+}
+
+function buildScoreExpression(currUser) {
+    const currUserBudgetMax = currUser.budget[0].max
+    const ageMin = currUser.agePreferences[0].min
+    const ageMax = currUser.agePreferences[0].max
+    const currUserExpectedMoveOutMonth = new Date(currUser.expectedMoveOut).getMonth() + 1
+    const currUserLeaseType = currUser.leaseType || []
+    const currUserHobbies = currUser.hobbies || []
+
+    return {
+        $add: [
+            {
+                $cond: [
+                    {
+                        $and: [
+                            { $gte: ['$userAge', ageMin] },
+                            { $lte: ['$userAge', ageMax] },
+                        ],
+                    },
+                    5,
+                    0,
+                ],
+            },
+            {
+                $let: {
+                    vars: { firstBudget: { $arrayElemAt: ['$budget', 0] } },
+                    in: {
+                        $cond: [
+                            {
+                                $lte: [
+                                    {
+                                        $abs: {
+                                            $subtract: [
+                                                currUserBudgetMax,
+                                                { $ifNull: ['$$firstBudget.max', 0] },
+                                            ],
+                                        },
+                                    },
+                                    200,
+                                ],
+                            },
+                            5,
+                            0,
+                        ],
+                    },
+                },
+            },
+            {
+                $cond: [
+                    { $eq: [{ $month: '$expectedMoveOut' }, currUserExpectedMoveOutMonth] },
+                    5,
+                    0,
+                ],
+            },
+            {
+                $cond: [
+                    {
+                        $gt: [
+                            { $size: { $setIntersection: [{ $ifNull: ['$leaseType', []] }, currUserLeaseType] } },
+                            0,
+                        ],
+                    },
+                    5,
+                    0,
+                ],
+            },
+            {
+                $cond: [
+                    { $eq: ['$cleanlinessPreferences', currUser.cleanlinessPreferences] },
+                    3,
+                    0,
+                ],
+            },
+            {
+                $cond: [
+                    { $eq: ['$guestPreferences', currUser.guestPreferences] },
+                    3,
+                    0,
+                ],
+            },
+            {
+                $cond: [
+                    { $eq: ['$petPreferences', currUser.petPreferences] },
+                    3,
+                    0,
+                ],
+            },
+            {
+                $cond: [
+                    { $eq: ['$smokerPreferences', currUser.smokerPreferences] },
+                    3,
+                    0,
+                ],
+            },
+            {
+                $sum: {
+                    $map: {
+                        input: currUserHobbies,
+                        as: 'currHobby',
+                        in: {
+                            $size: {
+                                $filter: {
+                                    input: { $ifNull: ['$hobbies', []] },
+                                    as: 'candidateHobby',
+                                    cond: { $eq: ['$$candidateHobby', '$$currHobby'] },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        ],
+    }
+}
+
+function buildFeedPipeline(currUser, today = new Date()) {
+    const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
+    const cityPreferences = currUser.city
+    const currUserId = currUser._id
+
+    return [
+        {
+            $match: {
+                gender: { $in: genderPreferences },
+                city: { $in: cityPreferences },
+                _id: { $nin: [EXCLUDED_USER_ID, currUserId] },
+                email: { $ne: currUser.email },
+                expectedMoveOut: { $gt: today },
+            },
+        },
+        {
+            $lookup: {
+                from: 'matches',
+                let: { candidateId: '$_id' },
+                pipeline: [
+                    {
+                        $match: {
+                            $expr: {
+                                $and: [
+                                    { $eq: ['$from', currUserId] },
+                                    { $eq: ['$to', '$$candidateId'] },
+                                ],
+                            },
+                        },
+                    },
+                    { $limit: 1 },
+                ],
+                as: 'existingMatch',
+            },
+        },
+        { $match: { existingMatch: { $size: 0 } } },
+        {
+            $lookup: {
+                from: 'images',
+                localField: '_id',
+                foreignField: 'owner',
+                as: 'userImages',
+            },
+        },
+        {
+            $addFields: {
+                userAge: {
+                    $let: {
+                        vars: {
+                            yearDiff: { $subtract: [{ $year: today }, { $year: '$age' }] },
+                            monthDiff: { $subtract: [{ $month: today }, { $month: '$age' }] },
+                            dayDiff: { $subtract: [{ $dayOfMonth: today }, { $dayOfMonth: '$age' }] },
+                        },
+                        in: {
+                            $cond: {
+                                if: {
+                                    $or: [
+                                        { $lt: ['$$monthDiff', 0] },
+                                        {
+                                            $and: [
+                                                { $eq: ['$$monthDiff', 0] },
+                                                { $lt: ['$$dayDiff', 0] },
+                                            ],
+                                        },
+                                    ],
+                                },
+                                then: { $subtract: ['$$yearDiff', 1] },
+                                else: '$$yearDiff',
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        {
+            $addFields: {
+                score: buildScoreExpression(currUser),
+            },
+        },
+        { $sort: { score: -1 } },
+        {
+            $project: {
+                existingMatch: 0,
+                userAge: 0,
+            },
+        },
+    ]
+}
+
+function formatFeedResponse(candidates) {
+    const compatibleUsers = {}
+    const scoring = []
+    const images = {}
+
+    for (const candidate of candidates) {
+        const { score, userImages, ...user } = candidate
+        compatibleUsers[user.email] = user
+        scoring.push([user.email, score])
+        images[user.email] = userImages
+    }
+
+    return { compatibleUsers, scoring, images }
+}
+
+module.exports = {
+    EXCLUDED_USER_ID,
+    buildFeedPipeline,
+    computeScore,
+    formatFeedResponse,
+    getAge,
+    mapGenderPreferences,
+}
