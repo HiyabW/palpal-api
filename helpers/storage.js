@@ -29,6 +29,9 @@ function getS3Client() {
             accessKeyId: getRequiredEnv('AWS_ACCESS_KEY_ID'),
             secretAccessKey: getRequiredEnv('AWS_SECRET_ACCESS_KEY'),
         },
+        // Avoid automatic CRC32 checksums on presigned PUT URLs — browsers cannot satisfy them.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
     })
 }
 
@@ -37,7 +40,17 @@ function getBucket() {
 }
 
 function getPublicBaseUrl() {
-    return getRequiredEnv('S3_PUBLIC_BASE_URL').replace(/\/$/, '')
+    const bucket = getBucket()
+    const region = getRequiredEnv('AWS_REGION')
+    const derived = `https://${bucket}.s3.${region}.amazonaws.com`
+
+    const override = process.env.S3_PUBLIC_BASE_URL?.replace(/\/$/, '')
+    if (!override || override === derived) {
+        return derived
+    }
+
+    // Optional override for a custom CDN domain (e.g. CloudFront), not regional S3 URLs.
+    return override
 }
 
 function buildObjectKey(userId, contentType) {
@@ -82,7 +95,10 @@ async function createPresignedUpload({ userId, contentType }) {
         CacheControl: 'public, max-age=31536000',
     })
 
-    const uploadUrl = await getSignedUrl(getS3Client(), command, { expiresIn: 300 })
+    const uploadUrl = await getSignedUrl(getS3Client(), command, {
+        expiresIn: 300,
+        signableHeaders: new Set(['content-type']),
+    })
 
     return {
         uploadUrl,
