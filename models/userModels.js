@@ -83,45 +83,28 @@ const UserSchema = new Schema({
     // },
 })
 
-UserSchema.pre('save', async function (next) {
-    let unhashedPassword = this.password
-    try {
-        let hashPassword = new Promise((resolve, reject) => {
-            bcrypt.genSalt(10, function (err, salt) {
-                bcrypt.hash(unhashedPassword, salt, function (err, hash) {
-                    if (err) {
-                        console.log("Error hashing password")
-                        next(err);
-                    }
-                    resolve(hash)
-                })
-            })
-        })
-        hashPassword
-            .then((hash) => {
-                this.password = hash
-                next()
-            })
-    } catch (error) {
-        console.log(error)
-        next(error)
-    }
+function isBcryptHash(value) {
+    return typeof value === 'string' && /^\$2[aby]\$/.test(value)
+}
+
+UserSchema.pre('save', async function () {
+    if (!this.isModified('password')) return
+    this.password = await bcrypt.hash(this.password, 10)
 })
 
 UserSchema.methods.isValidPassword = async function (password) {
-    let currPassword = this.password
-    return new Promise(function (resolve, reject) {
-        try {
-            bcrypt.compare(password, currPassword, async function (err, result) {
-                if (err) {
-                    console.log("Error during bcrypt comparison: ", err)
-                }
-                resolve(result)
-            })
-        } catch (err) {
-            throw (err)
-        }
-    })
+    const currPassword = this.password
+    if (isBcryptHash(currPassword)) {
+        return bcrypt.compare(password, currPassword)
+    }
+    // Legacy plaintext from broken pre-save hook (Mongoose 8 race)
+    if (password === currPassword) {
+        this.password = password
+        this.markModified('password')
+        await this.save()
+        return true
+    }
+    return false
 }
 
 const User = mongoose.model('user', UserSchema)
