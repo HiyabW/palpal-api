@@ -15,5 +15,7 @@ const ImageSchema = new Schema({
     }
 })
 
+ImageSchema.index({ owner: 1 })
+
 const Image = mongoose.model('image', ImageSchema)
 module.exports = Image
