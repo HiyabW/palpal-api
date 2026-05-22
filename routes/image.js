@@ -26,9 +26,6 @@ router.post('/presignUpload', asyncHandler(async (req, res, next) => {
         contentType,
     })
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send(upload)
 }));
 
@@ -60,9 +57,6 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
         await image.save()
     }
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ success: true })
 }));
 
@@ -80,9 +74,6 @@ router.post('/deleteImages', asyncHandler(async (req, res, next) => {
     const deletedImagesResult = await Image.deleteMany({ owner: user._id })
     console.log(deletedImagesResult)
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ success: true })
 }));
 
