@@ -20,8 +20,5 @@ const MatchSchema = new Schema({
     }
 })
 
-MatchSchema.index({ from: 1, to: 1 }, { unique: true })
-MatchSchema.index({ from: 1, isAMatch: 1 })
-
 const Match = mongoose.model('match', MatchSchema)
 module.exports = Match

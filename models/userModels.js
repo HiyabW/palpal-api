@@ -1,6 +1,6 @@
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt-nodejs');
 
 const UserSchema = new Schema({
     email: {
@@ -69,6 +69,10 @@ const UserSchema = new Schema({
         type: String,
         required: false
     },
+    smokerPreferences: {
+        type: String,
+        required: false
+    },
     expectedMoveOut: {
         type: Date,
         required: false
@@ -83,30 +87,45 @@ const UserSchema = new Schema({
     // },
 })
 
-UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
-
-function isBcryptHash(value) {
-    return typeof value === 'string' && /^\$2[aby]\$/.test(value)
-}
-
-UserSchema.pre('save', async function () {
-    if (!this.isModified('password')) return
-    this.password = await bcrypt.hash(this.password, 10)
+UserSchema.pre('save', async function (next) {
+    let unhashedPassword = this.password
+    try {
+        let hashPassword = new Promise((resolve, reject) => {
+            bcrypt.genSalt(10, function (err, salt) {
+                bcrypt.hash(unhashedPassword, salt, null, function (err, hash) {
+                    if (err) {
+                        console.log("Error hashing password")
+                        next(error);
+                    }
+                    resolve(hash)
+                })
+            })
+        })
+        hashPassword
+            .then((hash) => {
+                this.password = hash
+                next()
+            })
+    } catch (error) {
+        console.log(error)
+        next(error)
+    }
 })
 
 UserSchema.methods.isValidPassword = async function (password) {
-    const currPassword = this.password
-    if (isBcryptHash(currPassword)) {
-        return bcrypt.compare(password, currPassword)
-    }
-    // Legacy plaintext from broken pre-save hook (Mongoose 8 race)
-    if (password === currPassword) {
-        this.password = password
-        this.markModified('password')
-        await this.save()
-        return true
-    }
-    return false
+    let currPassword = this.password
+    return new Promise(function (resolve, reject) {
+        try {
+            bcrypt.compare(password, currPassword, async function (err, result) {
+                if (err) {
+                    console.log("Error during bcrypt comparison: ", err)
+                }
+                resolve(result)
+            })
+        } catch (err) {
+            throw (error)
+        }
+    })
 }
 
 const User = mongoose.model('user', UserSchema)

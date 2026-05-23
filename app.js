@@ -5,7 +5,6 @@ require('dotenv').config()
 require('./helpers/initMongoDb')
 const { verifyAccessToken } = require('./helpers/jwtHelper')
 const cors = require('cors')
-const cookieParser = require('cookie-parser')
 
 
 const authRoute = require('./routes/auth')
@@ -21,11 +20,9 @@ const corsOptions = {
     origin: true,
     credentials: true
 }
-app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
-app.use(cookieParser())
-app.use(express.json({ limit: "1mb" }))
-app.use(express.urlencoded({ limit: "1mb", extended: true }))
+app.use(express.json({ limit: "50mb", }))
+app.use(express.urlencoded({ limit: "50mb", extended: true }))
 
 app.get('/', (req, res, next) => {
     res.send("hello frm express")
@@ -33,30 +30,24 @@ app.get('/', (req, res, next) => {
 
 
 app.use('/auth', authRoute)
-app.use('/feed', verifyAccessToken, feedRoute)
-app.use('/match', verifyAccessToken, matchRoute)
-app.use('/chat', verifyAccessToken, chatRoute)
-app.use('/images', verifyAccessToken, imageRoute)
+app.use('/feed', feedRoute)
+app.use('/match', matchRoute)
+app.use('/chat', chatRoute)
+app.use('/images', imageRoute)
 
 app.use(async (req, res, next) => {
     next(createError.NotFound('This route does not exist'))
 })
 
 app.use((err, req, res, next) => {
-    const status = err.status || 500
-    console.error(JSON.stringify({
-        message: err.message,
-        stack: err.stack,
-        status,
-        path: req.path,
-        method: req.method,
-    }))
-    const message = status >= 500 ? 'Internal server error' : err.message
-    res.status(status)
+    res.setHeader("Access-Control-Allow-Origin", '*')
+    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
+    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
+    res.status(err.status || 500)
     res.send({
         error: {
-            status,
-            message,
+            status: err.status || 500,
+            message: err.message
         }
     })
 })

@@ -6,10 +6,9 @@ const Image = require('../models/imageModels');
 const Match = require('../models/matchModels');
 const mongoose = require('mongoose')
 const { ObjectId } = require('mongodb');
-const asyncHandler = require('../helpers/asyncHandler')
 
-router.post('/getUser', asyncHandler(async (req, res, next) => {
-    const user = await User.findOne({ _id: req.user._id })
+router.post('/getUser', async (req, res, next) => {
+    const user = await User.findOne({ _id: req.body.id })
     let images = {}
     const currUserImages = await Image.find({ owner: user._id })
     images = [...currUserImages]
@@ -18,9 +17,9 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
     res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ user, images })
-}))
+})
 
-router.post('/', asyncHandler(async (req, res, next) => {
+router.post('/', async (req, res, next) => {
 
     /**** Util funcitons and variables *****/
     const pluralToSingularGender = {
@@ -56,10 +55,11 @@ router.post('/', asyncHandler(async (req, res, next) => {
     }
     /****************************************/
 
-    const currUser = await User.findOne({ _id: req.user._id })
+    try {
+        const currUser = await User.findOne({ _id: req.body.id })
 
         const currUserBudgetMax = currUser.budget[0].max
-        const currUserExpectedMoveOut = currUser.expectedMoveOut
+        const currUserExpectedMoveOut = currUser.expectedMoveOut[0]
         let genderPreferences = currUser.genderPreferences
         for (let i = 0; i < genderPreferences.length; ++i) {
             genderPreferences[i] = pluralToSingularGender[genderPreferences[i]]
@@ -91,7 +91,7 @@ router.post('/', asyncHandler(async (req, res, next) => {
 
                 let score = 0
                 const userAge = getAge(today, user['age'])
-                const userExpectedMoveOut = user.expectedMoveOut
+                const userExpectedMoveOut = user.expectedMoveOut[0]
                 const userBudgetMin = user.budget[0].min
                 const userBudgetMax = user.budget[0].max
 
@@ -152,7 +152,10 @@ router.post('/', asyncHandler(async (req, res, next) => {
         res.setHeader("Access-Control-Allow-Origin", '*')
         res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
         res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
-    res.send({ "compatibleUsers": sortedCompatibleUsers, scoring, images })
-}))
+        res.send({ "compatibleUsers": sortedCompatibleUsers, scoring, images })
+    } catch (error) {
+        next(error)
+    }
+})
 
 module.exports = router;
