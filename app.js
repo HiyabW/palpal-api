@@ -1,9 +1,11 @@
 const express = require('express')
+const http = require('http')
 const morgan = require('morgan')
 const createError = require('http-errors')
 require('dotenv').config()
 require('./helpers/initMongoDb')
 const { verifyAccessToken } = require('./helpers/jwtHelper')
+const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
@@ -63,7 +65,10 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3007
 
-app.listen(PORT, () => {
+const server = http.createServer(app)
+initSocket(server, corsOptions)
+
+server.listen(PORT, () => {
     console.log(`server running on port ${PORT}`)
 })
 
