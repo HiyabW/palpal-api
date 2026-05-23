@@ -3,7 +3,7 @@ const router = express.Router()
 const Match = require('../models/matchModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
-const { invalidateFeedCache } = require('../helpers/redis')
+const { invalidateFeedCache, invalidateChatCache } = require('../helpers/redis')
 const { getIO } = require('../helpers/socket')
 
 async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
@@ -20,6 +20,9 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
     const io = getIO()
     io.to(String(fromUserId)).emit('match_created', { matchedUserId: String(toUserId) })
     io.to(String(toUserId)).emit('match_created', { matchedUserId: String(fromUserId) })
+
+    await invalidateChatCache(String(fromUserId))
+    await invalidateChatCache(String(toUserId))
 }
 
 router.post('/saveMatch', asyncHandler(async (req, res, next) => {

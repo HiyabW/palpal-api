@@ -1,6 +1,7 @@
 const Redis = require('ioredis')
 
 const FEED_CACHE_TTL_SECONDS = 300
+const CHAT_CACHE_TTL_SECONDS = 300
 
 let client = null
 let warnedMissingUrl = false
@@ -8,7 +9,7 @@ let warnedMissingUrl = false
 function getRedisClient() {
     if (!process.env.REDIS_URL) {
         if (!warnedMissingUrl) {
-            console.log('[redis] REDIS_URL not set — feed caching disabled')
+            console.log('[redis] REDIS_URL not set — caching disabled')
             warnedMissingUrl = true
         }
         return null
@@ -96,10 +97,81 @@ async function invalidateFeedCache(userId) {
     }
 }
 
+function chatCacheKey(userId) {
+    return `chats:${userId}`
+}
+
+async function getCachedChats(userId, limit) {
+    const redis = getRedisClient()
+    if (!redis) return null
+
+    try {
+        if (redis.status === 'wait') {
+            await redis.connect()
+        }
+
+        const cached = await redis.get(chatCacheKey(userId))
+        if (!cached) return null
+
+        const parsed = JSON.parse(cached)
+        if (parsed.limit !== limit) return null
+
+        console.log(`[redis] chat cache HIT userId=${userId}`)
+        return parsed.data
+    } catch (err) {
+        console.error('[redis] chat cache read failed:', err.message)
+        return null
+    }
+}
+
+async function setCachedChats(userId, limit, payload) {
+    const redis = getRedisClient()
+    if (!redis) return
+
+    try {
+        if (redis.status === 'wait') {
+            await redis.connect()
+        }
+
+        await redis.set(
+            chatCacheKey(userId),
+            JSON.stringify({ limit, data: payload }),
+            'EX',
+            CHAT_CACHE_TTL_SECONDS
+        )
+        console.log(`[redis] chat cache SET userId=${userId} ttl=${CHAT_CACHE_TTL_SECONDS}s`)
+    } catch (err) {
+        console.error('[redis] chat cache write failed:', err.message)
+    }
+}
+
+async function invalidateChatCache(userId) {
+    const redis = getRedisClient()
+    if (!redis) return
+
+    try {
+        if (redis.status === 'wait') {
+            await redis.connect()
+        }
+
+        const deleted = await redis.del(chatCacheKey(userId))
+        if (deleted) {
+            console.log(`[redis] chat cache invalidated userId=${userId}`)
+        }
+    } catch (err) {
+        console.error('[redis] chat cache invalidation failed:', err.message)
+    }
+}
+
 module.exports = {
     FEED_CACHE_TTL_SECONDS,
+    CHAT_CACHE_TTL_SECONDS,
     feedCacheKey,
+    chatCacheKey,
     getCachedFeed,
     setCachedFeed,
     invalidateFeedCache,
+    getCachedChats,
+    setCachedChats,
+    invalidateChatCache,
 }

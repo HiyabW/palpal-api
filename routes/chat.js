@@ -7,6 +7,11 @@ const Image = require('../models/imageModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
 const { getIO } = require('../helpers/socket')
+const {
+    getCachedChats,
+    setCachedChats,
+    invalidateChatCache,
+} = require('../helpers/redis')
 
 const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
@@ -70,11 +75,7 @@ async function fetchConversationMessages(currUserId, partnerId, { before, limit 
     }
 }
 
-router.post('/getChats', asyncHandler(async (req, res, next) => {
-    const messageLimit = parseMessageLimit(req.body?.limit)
-
-    // fetch all people that current user has matched with (query match table)
-    const currUserId = ObjectId.createFromHexString(req.user._id)
+async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
 
     let Messages = {}
@@ -93,7 +94,25 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
         Messages[mutualMatches[i]] = { name, id, Pfp, SortedMessages, hasMore }
     }
 
-    res.send({ Messages })
+    return { Messages }
+}
+
+router.post('/getChats', asyncHandler(async (req, res, next) => {
+    const messageLimit = parseMessageLimit(req.body?.limit)
+    const userId = String(req.user._id)
+    const currUserId = ObjectId.createFromHexString(req.user._id)
+
+    const cached = await getCachedChats(userId, messageLimit)
+    if (cached) {
+        return res.send(cached)
+    }
+
+    console.log(`[redis] chat cache MISS userId=${userId}`)
+
+    const payload = await buildChatsPayload(currUserId, messageLimit)
+    await setCachedChats(userId, messageLimit, payload)
+
+    res.send(payload)
 }))
 
 router.post('/getMessages', asyncHandler(async (req, res, next) => {
@@ -127,6 +146,9 @@ router.post('/sendMessage', asyncHandler(async (req, res, next) => {
 
     const messagePayload = savedChat.toObject()
     getIO().to(String(req.body.to)).emit('new_message', messagePayload)
+
+    await invalidateChatCache(String(req.user._id))
+    await invalidateChatCache(String(req.body.to))
 
     res.send(savedChat)
 }))
