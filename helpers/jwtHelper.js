@@ -34,6 +34,16 @@ module.exports = {
             next()
         })
     },
+    verifyAccessTokenString: (token) => {
+        return new Promise((resolve, reject) => {
+            JWT.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, payload) => {
+                if (err) {
+                    return reject(err)
+                }
+                resolve(payload.aud)
+            })
+        })
+    },
     verifyRefreshToken: (refreshToken) => {
         return new Promise((resolve, reject) => {
             console.log(refreshToken)
