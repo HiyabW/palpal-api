@@ -54,9 +54,6 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
         Messages[mutualMatches[i]] = { name, id, Pfp, SortedMessages }
     }
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ Messages })
 }))
 
@@ -64,9 +61,6 @@ router.post('/sendMessage', asyncHandler(async (req, res, next) => {
     const chat = new Chat({ ...req.body, from: req.user._id })
     const savedChat = await chat.save()
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send(savedChat)
 }))
 

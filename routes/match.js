@@ -20,9 +20,6 @@ router.post('/getMatch', asyncHandler(async (req, res, next) => {
 
     console.log({ from, to, isAMatch: true })
     const match = await Match.findOne({ from, to, isAMatch: true })
-    res.setHeader("Access-Control-Allow-Origin", '*')
-        res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-        res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     if (match) {
         res.send({ isAMatch: true })
     }
@@ -34,9 +31,6 @@ router.post('/getMatch', asyncHandler(async (req, res, next) => {
 router.post('/unmatch', asyncHandler(async (req, res, next) => {
     const from = ObjectId.createFromHexString(req.user._id)
     const to = ObjectId.createFromHexString(req.body.to)
-    res.setHeader("Access-Control-Allow-Origin", '*')
-        res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-        res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
 
     console.log({ from, to, isAMatch: true })
     const match = await Match.updateOne({ from, to}, {$set:{isAMatch: false} })
