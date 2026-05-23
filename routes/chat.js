@@ -7,6 +7,15 @@ const Image = require('../models/imageModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
 
+const DEFAULT_MESSAGE_LIMIT = 50
+const MAX_MESSAGE_LIMIT = 100
+
+function parseMessageLimit(rawLimit) {
+    const parsed = parseInt(rawLimit, 10)
+    if (Number.isNaN(parsed)) return DEFAULT_MESSAGE_LIMIT
+    return Math.min(Math.max(parsed, 1), MAX_MESSAGE_LIMIT)
+}
+
 async function getCommonElements(list1, list2) {
     let commonElements = []
     for (let i = 0; i < list1.length; ++i) {
@@ -20,6 +29,8 @@ async function getCommonElements(list1, list2) {
 }
 
 router.post('/getChats', asyncHandler(async (req, res, next) => {
+    const messageLimit = parseMessageLimit(req.body?.limit)
+
     // fetch all people that current user has matched with (query match table)
     const currUserId = ObjectId.createFromHexString(req.user._id)
 
@@ -44,8 +55,12 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
     for (let i = 0; i < mutualMatches.length; ++i) {
         // find all messages between currUser and user, regardless of who specificlaly is the sender/recipient
         const id = mutualMatches[i]
-        const TotalMessages = await Chat.find({ $or: [{ from: currUserId, to: id }, { to: currUserId, from: id }] })
-        const SortedMessages = TotalMessages.length > 0 ? TotalMessages.sort((a, b) => b.date - a.date) : [];
+        const SortedMessages = await Chat.find({
+            $or: [{ from: currUserId, to: id }, { to: currUserId, from: id }],
+        })
+            .sort({ date: -1 })
+            .limit(messageLimit)
+            .lean()
         const user = await User.findOne({ _id: mutualMatches[i] })
         const name = user.name
         const userImageArray = await Image.find({ owner: mutualMatches[i] })
