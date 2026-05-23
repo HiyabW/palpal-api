@@ -7,7 +7,7 @@ const Image = require('../models/imageModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
 
-const DEFAULT_MESSAGE_LIMIT = 50
+const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
 
 function parseMessageLimit(rawLimit) {
