@@ -4,11 +4,13 @@ const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
+const Chat = require('../models/chatModels')
 
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
-const MUTUAL_MATCH_RATE = 0.8
+const MUTUAL_MATCH_RATE = 1
+const MESSAGES_PER_CHAT = 70
 
 const PLACEHOLDER_IMAGES = [
     'https://placehold.co/600x800/e8eef5/334155?text=PadPal+1',
@@ -407,7 +409,46 @@ async function seedHeyabMutualMatches(heyabUser, seededUsers) {
         await upsertMutualMatch(heyabUser._id, seedUser._id)
     }
 
-    return usersToMatch.length
+    return usersToMatch
+}
+
+function buildNumberedChatMessages(heyabUserId, otherUser) {
+    const messages = []
+    const baseDate = new Date()
+    baseDate.setHours(baseDate.getHours() - MESSAGES_PER_CHAT)
+
+    for (let n = 1; n <= MESSAGES_PER_CHAT; n++) {
+        const fromHeyab = n % 2 === 1
+        const date = new Date(baseDate.getTime() + n * 60 * 60 * 1000)
+
+        messages.push({
+            message: `[${n}]`,
+            from: fromHeyab ? heyabUserId : otherUser._id,
+            to: fromHeyab ? otherUser._id : heyabUserId,
+            date,
+        })
+    }
+
+    return messages
+}
+
+async function seedHeyabChatMessages(heyabUser, matchedUsers) {
+    let totalInserted = 0
+
+    for (const matchedUser of matchedUsers) {
+        await Chat.deleteMany({
+            $or: [
+                { from: heyabUser._id, to: matchedUser._id },
+                { from: matchedUser._id, to: heyabUser._id },
+            ],
+        })
+
+        const messages = buildNumberedChatMessages(heyabUser._id, matchedUser)
+        await Chat.insertMany(messages)
+        totalInserted += messages.length
+    }
+
+    return totalInserted
 }
 
 async function seedDevUsers() {
@@ -434,9 +475,14 @@ async function seedDevUsers() {
 
     const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
     if (heyabUser) {
-        const matchedCount = await seedHeyabMutualMatches(heyabUser, seededUsers)
+        const matchedUsers = await seedHeyabMutualMatches(heyabUser, seededUsers)
         console.log(
-            `Pre-matched ${matchedCount}/${seededUsers.length} seed users with ${HEYAB_EMAIL} (${Math.round(MUTUAL_MATCH_RATE * 100)}%).`
+            `Pre-matched ${matchedUsers.length}/${seededUsers.length} seed users with ${HEYAB_EMAIL} (${Math.round(MUTUAL_MATCH_RATE * 100)}%).`
+        )
+
+        const messageCount = await seedHeyabChatMessages(heyabUser, matchedUsers)
+        console.log(
+            `Seeded ${messageCount} chat messages (${MESSAGES_PER_CHAT} per match) between ${HEYAB_EMAIL} and each matched user.`
         )
     } else {
         console.log(`\nSkipped pre-matches: ${HEYAB_EMAIL} not found in the database.`)
