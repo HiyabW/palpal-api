@@ -3,13 +3,10 @@ const router = express.Router()
 const Match = require('../models/matchModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
-const { invalidateFeedCache } = require('../helpers/redis')
 
 router.post('/saveMatch', asyncHandler(async (req, res, next) => {
     const match = new Match({ ...req.body, from: req.user._id })
     const savedMatch = await match.save()
-
-    await invalidateFeedCache(String(req.user._id))
 
     res.send({ savedMatch })
 }))
