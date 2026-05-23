@@ -3,9 +3,12 @@ require('dotenv').config()
 const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const Image = require('../models/imageModels')
+const Match = require('../models/matchModels')
 
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
+const HEYAB_EMAIL = 'heyabw@gmail.com'
+const MUTUAL_MATCH_RATE = 0.8
 
 const PLACEHOLDER_IMAGES = [
     'https://placehold.co/600x800/e8eef5/334155?text=PadPal+1',
@@ -383,6 +386,30 @@ async function upsertSeedUser(profile) {
     return user
 }
 
+async function upsertMutualMatch(userAId, userBId) {
+    await Match.updateOne(
+        { from: userAId, to: userBId },
+        { $set: { isAMatch: true } },
+        { upsert: true }
+    )
+    await Match.updateOne(
+        { from: userBId, to: userAId },
+        { $set: { isAMatch: true } },
+        { upsert: true }
+    )
+}
+
+async function seedHeyabMutualMatches(heyabUser, seededUsers) {
+    const matchCount = Math.round(seededUsers.length * MUTUAL_MATCH_RATE)
+    const usersToMatch = seededUsers.slice(0, matchCount)
+
+    for (const seedUser of usersToMatch) {
+        await upsertMutualMatch(heyabUser._id, seedUser._id)
+    }
+
+    return usersToMatch.length
+}
+
 async function seedDevUsers() {
     if (!process.env.MONGODB_URI) {
         console.error('MONGODB_URI is not set. Add it to palpal-api/.env before running this script.')
@@ -395,13 +422,26 @@ async function seedDevUsers() {
     })
 
     const seeded = []
+    const seededUsers = []
     for (const profile of seedProfiles) {
         const user = await upsertSeedUser(profile)
         seeded.push(user.email)
+        seededUsers.push(user)
         console.log(`  ✓ ${user.email}`)
     }
 
     console.log(`\nSeeded ${seeded.length} users in ${CITY}.`)
+
+    const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
+    if (heyabUser) {
+        const matchedCount = await seedHeyabMutualMatches(heyabUser, seededUsers)
+        console.log(
+            `Pre-matched ${matchedCount}/${seededUsers.length} seed users with ${HEYAB_EMAIL} (${Math.round(MUTUAL_MATCH_RATE * 100)}%).`
+        )
+    } else {
+        console.log(`\nSkipped pre-matches: ${HEYAB_EMAIL} not found in the database.`)
+    }
+
     console.log(`Password for all seed accounts: ${SEED_PASSWORD}`)
     console.log('\nLog in with any seed email above, then open /feed to swipe.\n')
 
