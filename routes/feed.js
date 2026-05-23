@@ -4,6 +4,7 @@ const User = require('../models/userModels')
 const Image = require('../models/imageModels');
 const asyncHandler = require('../helpers/asyncHandler')
 const { buildFeedPipeline, formatFeedResponse } = require('../helpers/feedScoring')
+const { getCachedFeed, setCachedFeed } = require('../helpers/redis')
 
 router.post('/getUser', asyncHandler(async (req, res, next) => {
     const user = await User.findOne({ _id: req.user._id })
@@ -11,23 +12,28 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     const currUserImages = await Image.find({ owner: user._id })
     images = [...currUserImages]
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send({ user, images })
 }))
 
 router.post('/', asyncHandler(async (req, res, next) => {
+    const userId = String(req.user._id)
+    const cached = await getCachedFeed(userId)
+
+    if (cached) {
+        return res.send(cached)
+    }
+
+    console.log(`[redis] feed cache MISS userId=${userId}`)
+
     const currUser = await User.findOne({ _id: req.user._id })
     const today = new Date()
     const pipeline = buildFeedPipeline(currUser, today)
     const candidates = await User.aggregate(pipeline)
-    const { compatibleUsers, scoring, images } = formatFeedResponse(candidates)
+    const payload = formatFeedResponse(candidates)
 
-    res.setHeader("Access-Control-Allow-Origin", '*')
-    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
-    res.send({ compatibleUsers, scoring, images })
+    await setCachedFeed(userId, payload)
+
+    res.send(payload)
 }))
 
 module.exports = router;
