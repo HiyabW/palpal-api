@@ -6,6 +6,7 @@ const Match = require('../models/matchModels')
 const Image = require('../models/imageModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
+const { getIO } = require('../helpers/socket')
 
 const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
@@ -49,8 +50,6 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
     // Array of all the people you've matched with that matched you back
     const mutualMatches = await getCommonElements(yourMatchesSimplified, matchedWithYouSimplified);
 
-    console.log(yourMatchesSimplified, matchedWithYouSimplified)
-
     let Messages = {}
     for (let i = 0; i < mutualMatches.length; ++i) {
         // find all messages between currUser and user, regardless of who specificlaly is the sender/recipient
@@ -75,6 +74,9 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
 router.post('/sendMessage', asyncHandler(async (req, res, next) => {
     const chat = new Chat({ ...req.body, from: req.user._id })
     const savedChat = await chat.save()
+
+    const messagePayload = savedChat.toObject()
+    getIO().to(String(req.body.to)).emit('new_message', messagePayload)
 
     res.send(savedChat)
 }))
