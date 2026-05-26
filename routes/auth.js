@@ -4,6 +4,7 @@ const createError = require('http-errors')
 const User = require('../models/userModels')
 const { registerSchema, loginSchema } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
+const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const rateLimit = require('express-rate-limit')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
@@ -21,24 +22,32 @@ router.post('/', asyncHandler(async (req, res, next) => {
     res.send("auth landing route")
 }))
 
+router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user._id).select('-password')
+    if (!user) throw createError.NotFound('User not found')
+    res.send({
+        user: {
+            id: user._id,
+            email: user.email,
+            name: user.name,
+            gender: user.gender,
+            isOnboarded: user.isOnboarded,
+        },
+    })
+}))
+
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res, next) => {
     const doesExist = await User.findOne({ email: req.body.email })
     if (doesExist) throw createError.Conflict(`${req.body.email} is already registered`)
 
     const user = new User(req.body)
-    const id = user?._id
     const savedUser = await user.save()
     const accessToken = await signAccessToken(savedUser.id)
     const refreshToken = await signRefreshToken(savedUser.id)
 
-    res.cookie('refreshToken', refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-    })
+    setAuthCookies(res, { accessToken, refreshToken })
 
-    res.send({ accessToken, id })
+    res.send({ id: savedUser._id })
 }))
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res, next) => {
@@ -47,23 +56,15 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     const isMatch = await user.isValidPassword(req.body.password)
     if (!isMatch) throw createError.Unauthorized('Username/password not valid')
 
-    /* we will also send gender to see if they've completed the survey
-    if they have gender, they finished survey and should route to feed
-    otherwise, route to survey */
     const gender = user?.gender
     const id = user?._id
 
     const accessToken = await signAccessToken(user.id)
     const refreshToken = await signRefreshToken(user.id)
 
-    res.cookie('refreshToken', refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-    })
+    setAuthCookies(res, { accessToken, refreshToken })
 
-    res.send({ accessToken, gender, id })
+    res.send({ gender, id })
 }))
 
 router.post('/survey', verifyAccessToken, asyncHandler(async (req, res, next) => {
@@ -121,30 +122,14 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
     const accessToken = await signAccessToken(userId)
     const newRefreshToken = await signRefreshToken(userId)
 
-    res.cookie('refreshToken', newRefreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-    })
+    setAuthCookies(res, { accessToken, refreshToken: newRefreshToken })
 
-    res.send({ accessToken })
+    res.send({ ok: true })
 }))
 
-router.delete('/logout', asyncHandler(async (req, res, next) => {
-    // const refreshToken = req.body
-    // if (!refreshToken) throw createError.BadRequest()
-    // const userId = await verifyRefreshToken(refreshToken)
-
-    res.send("logout route")
+router.delete('/logout', asyncHandler(async (req, res) => {
+    clearAuthCookies(res)
+    res.send({ ok: true })
 }))
-
-// router.post('/onboarded', asyncHandler(async (req, res, next) => {
-//     const updated = await User.updateOne({ _id: req.body._id }, { $set: {isOnboarded: true} })
-//     res.setHeader("Access-Control-Allow-Origin", '*')
-//     res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
-//     res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
-//     res.send({ updated })
-// }))
 
 module.exports = router;

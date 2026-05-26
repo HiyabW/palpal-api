@@ -1,7 +1,25 @@
 const { Server } = require('socket.io')
 const { verifyAccessTokenString } = require('./jwtHelper')
+const { ACCESS_TOKEN_COOKIE } = require('./authCookies')
 
 let io = null
+
+function parseCookieHeader(cookieHeader) {
+    if (!cookieHeader) return {}
+    return cookieHeader.split(';').reduce((acc, part) => {
+        const [key, ...rest] = part.trim().split('=')
+        if (key) acc[key] = decodeURIComponent(rest.join('='))
+        return acc
+    }, {})
+}
+
+function getAccessTokenFromHandshake(socket) {
+    const authToken = socket.handshake.auth?.token
+    if (authToken) return authToken
+
+    const parsed = parseCookieHeader(socket.handshake.headers?.cookie)
+    return parsed[ACCESS_TOKEN_COOKIE] || null
+}
 
 function initSocket(httpServer, corsOptions) {
     io = new Server(httpServer, {
@@ -10,7 +28,7 @@ function initSocket(httpServer, corsOptions) {
 
     io.use(async (socket, next) => {
         try {
-            const token = socket.handshake.auth?.token
+            const token = getAccessTokenFromHandshake(socket)
             if (!token) {
                 return next(new Error('Unauthorized'))
             }
