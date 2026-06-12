@@ -15,6 +15,7 @@ const feedRoute = require('./routes/feed')
 const imageRoute = require('./routes/image')
 const matchRoute = require('./routes/match')
 const chatRoute = require('./routes/chat')
+const listingRoute = require('./routes/listing')
 
 const app = express()
 app.use(morgan('dev'))
@@ -39,6 +40,7 @@ app.use('/feed', verifyAccessToken, feedRoute)
 app.use('/match', verifyAccessToken, matchRoute)
 app.use('/chat', verifyAccessToken, chatRoute)
 app.use('/images', verifyAccessToken, imageRoute)
+app.use('/listings', verifyAccessToken, listingRoute)
 
 app.use(async (req, res, next) => {
     next(createError.NotFound('This route does not exist'))

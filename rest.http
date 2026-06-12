@@ -149,3 +149,41 @@ Content-Type: application/json
 {
     "userId": "67045f37dd648a6a03912a92"
 }
+
+### Create listing (draft)
+POST http://localhost:3007/listings
+Content-Type: application/json
+
+{
+    "address": "123 Main Street, Los Angeles, CA",
+    "neighborhood": "Silver Lake",
+    "city": "Los Angeles"
+}
+
+### Presign listing photo upload (reuse profile presign — uploads to S3 under profiles/{userId}/)
+POST http://localhost:3007/images/presignUpload
+Content-Type: application/json
+
+{
+    "contentType": "image/jpeg"
+}
+
+### Update listing (draft save) — use imageUrl from presignUpload response
+PUT http://localhost:3007/listings/LISTING_ID_HERE
+Content-Type: application/json
+
+{
+    "bed": 2,
+    "bath": 1,
+    "rent": 1200,
+    "moveInDate": "2026-07-01",
+    "photos": ["https://YOUR_BUCKET.s3.YOUR_REGION.amazonaws.com/profiles/USER_ID/UUID.jpg"]
+}
+
+### Publish listing (go-live gate)
+POST http://localhost:3007/listings/LISTING_ID_HERE/publish
+Content-Type: application/json
+
+### Archive listing
+POST http://localhost:3007/listings/LISTING_ID_HERE/archive
+Content-Type: application/json

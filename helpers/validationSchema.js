@@ -45,9 +45,28 @@ const surveySchema = Joi.object({
     hobbies: Joi.array().items(Joi.string()).optional(),
 }).min(1)
 
+const listingFieldsSchema = {
+    address: Joi.string().trim().allow('').optional(),
+    neighborhood: Joi.string().trim().allow('').optional(),
+    city: Joi.string().trim().allow('').optional(),
+    bed: Joi.number().min(0).optional(),
+    bath: Joi.number().min(0).optional(),
+    rent: Joi.number().min(0).optional(),
+    moveInDate: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
+    leaseType: Joi.string().allow('').optional(),
+    about: Joi.string().allow('').optional(),
+    photos: Joi.array().items(Joi.string()).optional(),
+}
+
+const createListingSchema = Joi.object(listingFieldsSchema)
+
+const updateListingSchema = Joi.object(listingFieldsSchema).min(1)
+
 module.exports = {
     authSchema,
     registerSchema,
     loginSchema,
     surveySchema,
+    createListingSchema,
+    updateListingSchema,
 }
