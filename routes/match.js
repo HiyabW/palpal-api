@@ -55,6 +55,9 @@ router.post('/unmatch', asyncHandler(async (req, res, next) => {
 
     console.log({ from, to, isAMatch: true })
     const match = await Match.updateOne({ from, to}, {$set:{isAMatch: false} })
+
+    await invalidateFeedCache(String(req.user._id))
+
     if (match) {
         res.send({ isAMatch: false })
     }

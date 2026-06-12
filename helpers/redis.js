@@ -38,6 +38,10 @@ function feedCacheKey(userId) {
     return `feed:${userId}`
 }
 
+function isEmptyFeedPayload(payload) {
+    return !payload?.compatibleUsers || Object.keys(payload.compatibleUsers).length === 0
+}
+
 async function getCachedFeed(userId) {
     const redis = getRedisClient()
     if (!redis) return null
@@ -47,11 +51,19 @@ async function getCachedFeed(userId) {
             await redis.connect()
         }
 
-        const cached = await redis.get(feedCacheKey(userId))
+        const key = feedCacheKey(userId)
+        const cached = await redis.get(key)
         if (!cached) return null
 
+        const payload = JSON.parse(cached)
+        if (isEmptyFeedPayload(payload)) {
+            await redis.del(key)
+            console.log(`[redis] feed cache STALE EMPTY discarded userId=${userId}`)
+            return null
+        }
+
         console.log(`[redis] feed cache HIT userId=${userId}`)
-        return JSON.parse(cached)
+        return payload
     } catch (err) {
         console.error('[redis] feed cache read failed:', err.message)
         return null
@@ -61,6 +73,11 @@ async function getCachedFeed(userId) {
 async function setCachedFeed(userId, payload) {
     const redis = getRedisClient()
     if (!redis) return
+
+    if (isEmptyFeedPayload(payload)) {
+        console.log(`[redis] feed cache SKIP SET empty payload userId=${userId}`)
+        return
+    }
 
     try {
         if (redis.status === 'wait') {
@@ -168,6 +185,7 @@ module.exports = {
     CHAT_CACHE_TTL_SECONDS,
     feedCacheKey,
     chatCacheKey,
+    isEmptyFeedPayload,
     getCachedFeed,
     setCachedFeed,
     invalidateFeedCache,

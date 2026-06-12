@@ -13,9 +13,26 @@ const UserSchema = new Schema({
         type: String,
         required: true
     },
-    phone:  {
+    phone: {
         type: String,
         required: false
+    },
+    username: {
+        type: String,
+        required: false,
+        lowercase: true,
+        trim: true,
+        unique: true,
+        sparse: true,
+    },
+    roomsMode: {
+        type: String,
+        enum: ['vacancy', 'fill'],
+        required: false,
+    },
+    lastActiveAt: {
+        type: Date,
+        required: false,
     },
     name: {
         type: String,
@@ -77,10 +94,10 @@ const UserSchema = new Schema({
         type: Array,
         required: false
     },
-    // isOnboarded: {
-    //     type: Boolean,
-    //     default: false
-    // },
+    isOnboarded: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
