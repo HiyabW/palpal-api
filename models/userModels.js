@@ -1,6 +1,6 @@
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcryptjs')
 
 const UserSchema = new Schema({
     email: {
@@ -43,8 +43,28 @@ const UserSchema = new Schema({
         required: false
     },
     agePreferences: {
-        type: Array,
-        required: false
+        type: [{ min: Number, max: Number }],
+        required: false,
+    },
+    genderPreferences: {
+        type: [String],
+        required: false,
+    },
+    cleanlinessPreferences: {
+        type: String,
+        required: false,
+    },
+    petPreferences: {
+        type: String,
+        required: false,
+    },
+    smokerPreferences: {
+        type: String,
+        required: false,
+    },
+    guestPreferences: {
+        type: String,
+        required: false,
     },
     budget: {
         type: Array,
@@ -54,32 +74,12 @@ const UserSchema = new Schema({
         type: Array,
         required: false
     },
-    cleanlinessPreferences: {
-        type: String,
-        required: false
-    },
     gender: {
-        type: String,
-        required: false
-    },
-    genderPreferences: {
-        type: Array,
-        required: false
-    },
-    guestPreferences: {
         type: String,
         required: false
     },
     leaseType: {
         type: Array,
-        required: false
-    },
-    petPreferences: {
-        type: String,
-        required: false
-    },
-    smokerPreferences: {
-        type: String,
         required: false
     },
     bio: {
