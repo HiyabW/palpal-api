@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
 const User = require('../models/userModels')
-const { registerSchema, loginSchema } = require('../helpers/validationSchema')
+const { registerSchema, loginSchema, surveySchema } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
+const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
 const rateLimit = require('express-rate-limit')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
@@ -16,6 +17,10 @@ const authLimiter = rateLimit({
     legacyHeaders: false,
     message: { error: { status: 429, message: 'Too many attempts, please try again in 15 minutes.' } }
 })
+
+async function touchLastActive(userId) {
+    await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })
+}
 
 router.post('/', asyncHandler(async (req, res, next) => {
     console.log("here")
@@ -29,8 +34,12 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
         user: {
             id: user._id,
             email: user.email,
+            username: user.username,
+            phone: user.phone,
             name: user.name,
             gender: user.gender,
+            roomsMode: user.roomsMode,
+            lastActiveAt: user.lastActiveAt,
             isOnboarded: user.isOnboarded,
         },
     })
@@ -40,7 +49,14 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
     const doesExist = await User.findOne({ email: req.body.email })
     if (doesExist) throw createError.Conflict(`${req.body.email} is already registered`)
 
-    const user = new User(req.body)
+    const { email, password, phone, name } = req.body
+    const user = new User({
+        email,
+        password,
+        phone,
+        name,
+        lastActiveAt: new Date(),
+    })
     const savedUser = await user.save()
     const accessToken = await signAccessToken(savedUser.id)
     const refreshToken = await signRefreshToken(savedUser.id)
@@ -56,27 +72,32 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     const isMatch = await user.isValidPassword(req.body.password)
     if (!isMatch) throw createError.Unauthorized('Username/password not valid')
 
+    await touchLastActive(user._id)
+
     const gender = user?.gender
     const id = user?._id
+    const isOnboarded = user?.isOnboarded
 
     const accessToken = await signAccessToken(user.id)
     const refreshToken = await signRefreshToken(user.id)
 
     setAuthCookies(res, { accessToken, refreshToken })
 
-    res.send({ gender, id })
+    res.send({ gender, id, isOnboarded })
 }))
 
-router.post('/survey', verifyAccessToken, asyncHandler(async (req, res, next) => {
+router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res, next) => {
     const {
-        name,
+        username,
         phone,
+        name,
         age,
         gender,
         genderPreferences,
         agePreferences,
         budget,
         city,
+        roomsMode,
         cleanlinessPreferences,
         guestPreferences,
         leaseType,
@@ -88,14 +109,15 @@ router.post('/survey', verifyAccessToken, asyncHandler(async (req, res, next) =>
     } = req.body
 
     const allowedFields = {
-        name,
         phone,
+        name,
         age,
         gender,
         genderPreferences,
         agePreferences,
         budget,
         city,
+        roomsMode,
         cleanlinessPreferences,
         guestPreferences,
         leaseType,
@@ -106,12 +128,45 @@ router.post('/survey', verifyAccessToken, asyncHandler(async (req, res, next) =>
         hobbies,
     }
 
+    if (username !== undefined) {
+        const normalizedUsername = normalizeUsername(username)
+        const taken = await User.findOne({
+            username: normalizedUsername,
+            _id: { $ne: req.user._id },
+        })
+        if (taken) throw createError.Conflict('Username is already taken')
+        allowedFields.username = normalizedUsername
+    }
+
+    Object.keys(allowedFields).forEach((key) => {
+        if (allowedFields[key] === undefined) {
+            delete allowedFields[key]
+        }
+    })
+
+    const existingUser = await User.findById(req.user._id)
+    if (!existingUser) throw createError.NotFound('User not found')
+
+    const mergedProfile = {
+        ...existingUser.toObject(),
+        ...allowedFields,
+    }
+
+    if (hasSlimOnboardingComplete(mergedProfile)) {
+        allowedFields.isOnboarded = true
+    }
+
+    allowedFields.lastActiveAt = new Date()
+
     const updated = await User.updateOne(
         { _id: req.user._id },
         { $set: allowedFields }
     )
 
-    res.send({ updated })
+    res.send({
+        updated,
+        isOnboarded: Boolean(allowedFields.isOnboarded ?? existingUser.isOnboarded),
+    })
 }))
 
 router.post('/refreshToken', asyncHandler(async (req, res, next) => {

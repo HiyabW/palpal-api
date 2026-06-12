@@ -5,6 +5,14 @@ const authSchema = Joi.object({
     password: Joi.string().min(4).required(),
 })
 
+const usernameField = Joi.string()
+    .trim()
+    .pattern(/^@?[a-zA-Z0-9_]{3,30}$/)
+    .messages({
+        'string.pattern.base':
+            'Username must be 3-30 characters (letters, numbers, underscores)',
+    })
+
 const registerSchema = authSchema.keys({
     phone: Joi.string().allow('').optional(),
     name: Joi.string().allow('').optional(),
@@ -12,8 +20,34 @@ const registerSchema = authSchema.keys({
 
 const loginSchema = authSchema
 
+const surveySchema = Joi.object({
+    username: usernameField.optional(),
+    phone: Joi.string().trim().min(7).optional(),
+    name: Joi.string().allow('').optional(),
+    age: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
+    gender: Joi.string().optional(),
+    genderPreferences: Joi.array().items(Joi.string()).optional(),
+    agePreferences: Joi.array()
+        .items(Joi.object({ min: Joi.number(), max: Joi.number() }))
+        .optional(),
+    budget: Joi.array()
+        .items(Joi.object({ min: Joi.number(), max: Joi.number() }))
+        .optional(),
+    city: Joi.array().items(Joi.string()).optional(),
+    roomsMode: Joi.string().valid('vacancy', 'fill').allow(null).optional(),
+    cleanlinessPreferences: Joi.string().optional(),
+    guestPreferences: Joi.string().optional(),
+    leaseType: Joi.array().items(Joi.string()).optional(),
+    petPreferences: Joi.string().optional(),
+    smokerPreferences: Joi.string().optional(),
+    bio: Joi.string().allow('').optional(),
+    expectedMoveOut: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
+    hobbies: Joi.array().items(Joi.string()).optional(),
+}).min(1)
+
 module.exports = {
     authSchema,
     registerSchema,
     loginSchema,
+    surveySchema,
 }

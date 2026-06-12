@@ -1,6 +1,3 @@
-require('dotenv').config()
-
-const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
@@ -9,7 +6,6 @@ const Chat = require('../models/chatModels')
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
-const MUTUAL_MATCH_RATE = 1
 const MESSAGES_PER_CHAT = 70
 
 const PLACEHOLDER_IMAGES = [
@@ -154,7 +150,6 @@ const seedProfiles = [
         hobbies: ['Gym', 'Hiking', 'Cooking'],
         bio: 'Nursing student seeking a clean, quiet apartment share.',
     },
-    // Feed candidates for heyabw@gmail.com: Woman, Los Angeles, future move-out
     {
         email: 'seed.gina@padpal.dev',
         name: 'Gina Martinez',
@@ -366,14 +361,26 @@ const seedProfiles = [
     },
 ]
 
+function usernameFromEmail(email) {
+    return email.split('@')[0].replace(/\./g, '_')
+}
+
 async function upsertSeedUser(profile) {
+    const seedProfile = {
+        ...profile,
+        username: profile.username || usernameFromEmail(profile.email),
+        isOnboarded: true,
+        lastActiveAt: new Date(),
+        password: SEED_PASSWORD,
+    }
+
     let user = await User.findOne({ email: profile.email })
 
     if (user) {
-        user.set({ ...profile, password: SEED_PASSWORD })
+        user.set(seedProfile)
         await user.save()
     } else {
-        user = new User({ ...profile, password: SEED_PASSWORD })
+        user = new User(seedProfile)
         await user.save()
     }
 
@@ -386,6 +393,18 @@ async function upsertSeedUser(profile) {
     await Image.insertMany(imageDocs)
 
     return user
+}
+
+async function upsertAllSeedUsers() {
+    const seededUsers = []
+
+    for (const profile of seedProfiles) {
+        const user = await upsertSeedUser(profile)
+        seededUsers.push(user)
+        console.log(`  ✓ ${user.email}`)
+    }
+
+    return seededUsers
 }
 
 async function upsertMutualMatch(userAId, userBId) {
@@ -401,8 +420,8 @@ async function upsertMutualMatch(userAId, userBId) {
     )
 }
 
-async function seedHeyabMutualMatches(heyabUser, seededUsers) {
-    const matchCount = Math.round(seededUsers.length * MUTUAL_MATCH_RATE)
+async function seedHeyabMutualMatches(heyabUser, seededUsers, matchRate = 1) {
+    const matchCount = Math.round(seededUsers.length * matchRate)
     const usersToMatch = seededUsers.slice(0, matchCount)
 
     for (const seedUser of usersToMatch) {
@@ -451,50 +470,22 @@ async function seedHeyabChatMessages(heyabUser, matchedUsers) {
     return totalInserted
 }
 
-async function seedDevUsers() {
-    if (!process.env.MONGODB_URI) {
-        console.error('MONGODB_URI is not set. Add it to palpal-api/.env before running this script.')
-        process.exit(1)
-    }
-
-    console.log('Connecting to MongoDB...')
-    await mongoose.connect(process.env.MONGODB_URI, {
-        serverSelectionTimeoutMS: 5000,
+async function clearHeyabOutgoingSwipes(heyabUser, seededUsers) {
+    const seedUserIds = seededUsers.map((user) => user._id)
+    const result = await Match.deleteMany({
+        from: heyabUser._id,
+        to: { $in: seedUserIds },
     })
-
-    const seeded = []
-    const seededUsers = []
-    for (const profile of seedProfiles) {
-        const user = await upsertSeedUser(profile)
-        seeded.push(user.email)
-        seededUsers.push(user)
-        console.log(`  ✓ ${user.email}`)
-    }
-
-    console.log(`\nSeeded ${seeded.length} users in ${CITY}.`)
-
-    const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
-    if (heyabUser) {
-        const matchedUsers = await seedHeyabMutualMatches(heyabUser, seededUsers)
-        console.log(
-            `Pre-matched ${matchedUsers.length}/${seededUsers.length} seed users with ${HEYAB_EMAIL} (${Math.round(MUTUAL_MATCH_RATE * 100)}%).`
-        )
-
-        const messageCount = await seedHeyabChatMessages(heyabUser, matchedUsers)
-        console.log(
-            `Seeded ${messageCount} chat messages (${MESSAGES_PER_CHAT} per match) between ${HEYAB_EMAIL} and each matched user.`
-        )
-    } else {
-        console.log(`\nSkipped pre-matches: ${HEYAB_EMAIL} not found in the database.`)
-    }
-
-    console.log(`Password for all seed accounts: ${SEED_PASSWORD}`)
-    console.log('\nLog in with any seed email above, then open /feed to swipe.\n')
-
-    await mongoose.disconnect()
+    return result.deletedCount
 }
 
-seedDevUsers().catch((error) => {
-    console.error(error)
-    process.exit(1)
-})
+module.exports = {
+    SEED_PASSWORD,
+    CITY,
+    HEYAB_EMAIL,
+    seedProfiles,
+    upsertAllSeedUsers,
+    seedHeyabMutualMatches,
+    seedHeyabChatMessages,
+    clearHeyabOutgoingSwipes,
+}

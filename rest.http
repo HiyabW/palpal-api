@@ -21,13 +21,15 @@ Content-Type: application/json
     "password": "heyab"
 }
 
-### Survey
+### Survey (slim onboarding — required fields)
 POST http://localhost:3007/auth/survey
 Content-Type: application/json
 
 {
-    "email": "keila@gmail.com",
+    "username": "keila_la",
+    "phone": "5550101999",
     "gender": "Woman",
+    "genderPreferences": ["Men", "Women"],
     "agePreferences": [
         {
             "min": 23,
@@ -43,7 +45,14 @@ Content-Type: application/json
             "min": 320,
             "max": 3187
         }
-    ],
+    ]
+}
+
+### Survey (optional profile enrichment)
+POST http://localhost:3007/auth/survey
+Content-Type: application/json
+
+{
     "leaseType": [
         "Annual",
         "Monthly"
@@ -51,7 +60,8 @@ Content-Type: application/json
     "cleanlinessPreferences": "Not Important",
     "petPreferences": "No",
     "smokerPreferences": "No",
-    "guestPreferences": "Sometimes"
+    "guestPreferences": "Sometimes",
+    "roomsMode": "fill"
 }
 
 ### RefreshToken
