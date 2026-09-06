@@ -8,10 +8,10 @@
     "seed:swipe": "node scripts/seed-swipe-users.js",
     "seed:chat": "node scripts/seed-chat-users.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["roommate", "matching", "real-time", "api"],
+  "author": "Heyab Woldegebriel",
   "license": "ISC",
-  "description": "",
+  "description": "REST API and WebSocket server for PadPal — a roommate-matching platform with scored feed ranking, real-time chat, and S3 image storage",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1051.0",
     "@aws-sdk/s3-request-presigner": "^3.1051.0",

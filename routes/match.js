@@ -39,7 +39,6 @@ router.post('/getMatch', asyncHandler(async (req, res, next) => {
     const from = ObjectId.createFromHexString(req.user._id)
     const to = ObjectId.createFromHexString(req.body.to)
 
-    console.log({ from, to, isAMatch: true })
     const match = await Match.findOne({ from, to, isAMatch: true })
     if (match) {
         res.send({ isAMatch: true })
@@ -53,8 +52,7 @@ router.post('/unmatch', asyncHandler(async (req, res, next) => {
     const from = ObjectId.createFromHexString(req.user._id)
     const to = ObjectId.createFromHexString(req.body.to)
 
-    console.log({ from, to, isAMatch: true })
-    const match = await Match.updateOne({ from, to}, {$set:{isAMatch: false} })
+    const match = await Match.updateOne({ from, to }, { $set: { isAMatch: false } })
 
     await invalidateFeedCache(String(req.user._id))
 

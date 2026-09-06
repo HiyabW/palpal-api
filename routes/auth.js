@@ -22,11 +22,6 @@ async function touchLastActive(userId) {
     await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })
 }
 
-router.post('/', asyncHandler(async (req, res, next) => {
-    console.log("here")
-    res.send("auth landing route")
-}))
-
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select('-password')
     if (!user) throw createError.NotFound('User not found')

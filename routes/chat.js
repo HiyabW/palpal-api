@@ -22,13 +22,15 @@ function parseMessageLimit(rawLimit) {
     return Math.min(Math.max(parsed, 1), MAX_MESSAGE_LIMIT)
 }
 
-async function getCommonElements(list1, list2) {
-    let commonElements = []
-    for (let i = 0; i < list1.length; ++i) {
-        for (let j = 0; j < list2.length; ++j) {
-            if (list1[i].equals(list2[j]) && !commonElements.includes(list1[i])) {
-                commonElements.push(list1[i])
-            }
+function getCommonElements(list1, list2) {
+    const set2 = new Set(list2.map(String))
+    const seen = new Set()
+    const commonElements = []
+    for (const id of list1) {
+        const key = String(id)
+        if (set2.has(key) && !seen.has(key)) {
+            seen.add(key)
+            commonElements.push(id)
         }
     }
     return commonElements
@@ -78,10 +80,10 @@ async function fetchConversationMessages(currUserId, partnerId, { before, limit 
 async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
 
-    let Messages = {}
+    const messages = {}
     for (let i = 0; i < mutualMatches.length; ++i) {
         const id = mutualMatches[i]
-        const { messages: SortedMessages, hasMore } = await fetchConversationMessages(
+        const { messages: sortedMessages, hasMore } = await fetchConversationMessages(
             currUserId,
             id,
             { limit: messageLimit }
@@ -89,12 +91,12 @@ async function buildChatsPayload(currUserId, messageLimit) {
         const user = await User.findOne({ _id: mutualMatches[i] })
         const name = user.name
         const userImageArray = await Image.find({ owner: mutualMatches[i] })
-        const Pfp = userImageArray[0].image
+        const pfp = userImageArray[0].image
 
-        Messages[mutualMatches[i]] = { name, id, Pfp, SortedMessages, hasMore }
+        messages[mutualMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
     }
 
-    return { Messages }
+    return { messages }
 }
 
 router.post('/getChats', asyncHandler(async (req, res, next) => {

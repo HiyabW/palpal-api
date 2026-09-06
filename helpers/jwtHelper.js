@@ -37,7 +37,6 @@ module.exports = {
             /* ^Change iss to padpal.com or whatever we decide to change to when deploying */
             JWT.sign(payload, secret, options, (err, token) => {
                 if (err) {
-                    console.log(err)
                     reject(createError.InternalServerError())
                 }
                 resolve(token)
@@ -61,10 +60,8 @@ module.exports = {
     },
     verifyRefreshToken: (refreshToken) => {
         return new Promise((resolve, reject) => {
-            console.log(refreshToken)
             JWT.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET, (err, payload) => {
                 if (err) {
-                    console.log('error creating refresh token: ', err)
                     return reject(createError.Unauthorized)
                 }
                 const userId = payload.aud
@@ -83,7 +80,6 @@ module.exports = {
             /* ^Change iss to padpal.com or whatever we decide to change to when deploying */
             JWT.sign(payload, secret, options, (err, token) => {
                 if (err) {
-                    console.log(err)
                     reject(createError.InternalServerError())
                 }
                 resolve(token)

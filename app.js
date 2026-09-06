@@ -30,8 +30,8 @@ app.use(cookieParser())
 app.use(express.json({ limit: "1mb" }))
 app.use(express.urlencoded({ limit: "1mb", extended: true }))
 
-app.get('/', (req, res, next) => {
-    res.send("hello frm express")
+app.get('/', (req, res) => {
+    res.send('PadPal API')
 })
 
 
@@ -73,5 +73,3 @@ initSocket(server, corsOptions)
 server.listen(PORT, () => {
     console.log(`server running on port ${PORT}`)
 })
-
-// module.exports.handler = serverless(app);
