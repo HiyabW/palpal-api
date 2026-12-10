@@ -24,7 +24,7 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     const user = await User.findOne({ _id: lookupId }).select('-password')
     if (!user) throw createError.NotFound('User not found')
     let images = {}
-    const currUserImages = await Image.find({ owner: user._id })
+    const currUserImages = await Image.find({ owner: user._id }).sort({ order: 1, _id: 1 })
     images = [...currUserImages]
 
     res.send({ user, images })
