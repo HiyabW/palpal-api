@@ -17,6 +17,10 @@ const UserSchema = new Schema({
         type: String,
         required: false
     },
+    phoneVerifiedAt: {
+        type: Date,
+        required: false,
+    },
     username: {
         type: String,
         required: false,

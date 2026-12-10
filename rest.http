@@ -64,6 +64,23 @@ Content-Type: application/json
     "roomsMode": "fill"
 }
 
+### Send phone SMS code (KAN-59)
+POST http://localhost:3007/auth/phone/send-code
+Content-Type: application/json
+
+{
+    "phone": "6619772543"
+}
+
+### Verify phone SMS code (mock code 000000 when Twilio unset / test)
+POST http://localhost:3007/auth/phone/verify-code
+Content-Type: application/json
+
+{
+    "phone": "6619772543",
+    "code": "000000"
+}
+
 ### RefreshToken
 POST http://localhost:3007/auth/refreshToken
 Content-Type: application/json

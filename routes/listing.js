@@ -253,6 +253,15 @@ router.post(
         const invitee = resolveInviteeInput(req.body)
         if (!invitee) throw createError.BadRequest('Invitee is required')
 
+        if (req.body.phone) {
+            const inviteeByPhone = await findUserByInvitee(String(req.body.phone).trim())
+            if (!inviteeByPhone?.phoneVerifiedAt) {
+                throw createError.BadRequest(
+                    'That phone number is not verified and cannot receive invites'
+                )
+            }
+        }
+
         const inviteeUser = await findUserByInvitee(invitee)
         const storedInvitee = inviteeUser?.username
             || (req.body.email ? String(req.body.email).toLowerCase() : null)
