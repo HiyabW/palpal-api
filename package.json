@@ -2,6 +2,9 @@
   "name": "padpal-api",
   "version": "1.0.0",
   "main": "index.js",
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "start": "nodemon app.js",
     "seed": "node scripts/seed-swipe-users.js",
