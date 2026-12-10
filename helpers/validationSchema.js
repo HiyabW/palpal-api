@@ -49,12 +49,13 @@ const surveySchema = Joi.object({
     prompts: Joi.array()
         .items(
             Joi.object({
+                id: Joi.string().trim().optional(),
                 prompt: Joi.string().trim().min(1).required(),
                 answer: Joi.string().trim().min(1).required(),
                 emoji: Joi.string().trim().allow('').optional(),
             })
         )
-        .max(8)
+        .max(5)
         .optional(),
     createdAt: Joi.date().optional(),
     joinedAt: Joi.date().optional(),
