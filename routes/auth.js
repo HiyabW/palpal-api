@@ -8,6 +8,8 @@ const {
     surveySchema,
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
@@ -17,6 +19,13 @@ const {
     normalizePhoneDigits,
     sendPhoneVerification,
 } = require('../helpers/phoneVerify')
+const {
+    assertEmailChangeToken,
+    buildPendingEmailChange,
+    clearEmailChangeFields,
+    hashToken,
+    normalizeEmail,
+} = require('../helpers/emailChange')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -32,6 +41,7 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
         user: {
             id: user._id,
             email: user.email,
+            pendingEmail: user.pendingEmail || null,
             username: user.username,
             phone: user.phone,
             phoneVerifiedAt: user.phoneVerifiedAt || null,
@@ -234,6 +244,106 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
 
     res.send({ ok: true })
 }))
+
+router.post(
+    '/changeEmail',
+    verifyAccessToken,
+    authLimiter,
+    validate(changeEmailSchema),
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+
+        const isMatch = await user.isValidPassword(req.body.password)
+        if (!isMatch) throw createError.Unauthorized('Password is incorrect')
+
+        const nextEmail = normalizeEmail(req.body.email)
+        if (nextEmail === user.email) {
+            throw createError.BadRequest('New email must be different from the current email')
+        }
+
+        const taken = await User.findOne({
+            $or: [{ email: nextEmail }, { pendingEmail: nextEmail }],
+            _id: { $ne: user._id },
+        })
+        if (taken) throw createError.Conflict(`${nextEmail} is already registered`)
+
+        const pending = buildPendingEmailChange(nextEmail)
+        await User.updateOne(
+            { _id: user._id },
+            {
+                $set: {
+                    pendingEmail: pending.pendingEmail,
+                    emailChangeTokenHash: pending.emailChangeTokenHash,
+                    emailChangeExpiresAt: pending.emailChangeExpiresAt,
+                    lastActiveAt: new Date(),
+                },
+            }
+        )
+
+        const response = {
+            ok: true,
+            pendingEmail: pending.pendingEmail,
+            message: 'Check your inbox to confirm the new email.',
+        }
+        if (pending.mock) {
+            response.mock = true
+            response.confirmToken = pending.rawToken
+        }
+        res.send(response)
+    })
+)
+
+router.post(
+    '/confirmEmailChange',
+    authLimiter,
+    validate(confirmEmailChangeSchema),
+    asyncHandler(async (req, res) => {
+        const token = String(req.body.token || '').trim()
+        const user = await User.findOne({
+            emailChangeTokenHash: hashToken(token),
+            emailChangeExpiresAt: { $gt: new Date() },
+        }).select('+emailChangeTokenHash +emailChangeExpiresAt +pendingEmail')
+
+        if (!user) throw createError.BadRequest('Invalid or expired email change token')
+        assertEmailChangeToken(user, token)
+
+        const nextEmail = normalizeEmail(user.pendingEmail)
+        const taken = await User.findOne({
+            email: nextEmail,
+            _id: { $ne: user._id },
+        })
+        if (taken) throw createError.Conflict(`${nextEmail} is already registered`)
+
+        await User.updateOne(
+            { _id: user._id },
+            {
+                $set: {
+                    email: nextEmail,
+                    lastActiveAt: new Date(),
+                    ...clearEmailChangeFields(),
+                },
+            }
+        )
+
+        // JWT aud is user id (not email); refresh session cookies when caller is logged in.
+        if (req.cookies?.refreshToken || req.headers?.authorization) {
+            try {
+                const accessToken = await signAccessToken(user.id)
+                const refreshToken = await signRefreshToken(user.id)
+                setAuthCookies(res, { accessToken, refreshToken })
+            } catch (_) {
+                // Token reissue is best-effort for unauthenticated confirm links.
+            }
+        }
+
+        res.send({
+            ok: true,
+            email: nextEmail,
+            message: 'Email updated.',
+        })
+    })
+)
 
 router.delete('/logout', asyncHandler(async (req, res) => {
     clearAuthCookies(res)

@@ -9,6 +9,21 @@ const UserSchema = new Schema({
         lowercase: true,
         unique: true
     },
+    pendingEmail: {
+        type: String,
+        required: false,
+        lowercase: true,
+    },
+    emailChangeTokenHash: {
+        type: String,
+        required: false,
+        select: false,
+    },
+    emailChangeExpiresAt: {
+        type: Date,
+        required: false,
+        select: false,
+    },
     password: {
         type: String,
         required: true

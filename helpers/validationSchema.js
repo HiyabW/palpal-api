@@ -54,6 +54,15 @@ const surveySchema = Joi.object({
     hobbies: Joi.array().items(Joi.string()).optional(),
 }).min(1)
 
+const changeEmailSchema = Joi.object({
+    email: Joi.string().email().lowercase().required(),
+    password: Joi.string().min(4).required(),
+})
+
+const confirmEmailChangeSchema = Joi.object({
+    token: Joi.string().trim().min(16).required(),
+})
+
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
     neighborhood: Joi.string().trim().allow('').optional(),
@@ -126,6 +135,8 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,
