@@ -150,6 +150,12 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
+        joinedAt,
     } = req.body
 
     const allowedFields = {
@@ -170,6 +176,12 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
+        joinedAt,
     }
 
     if (username !== undefined) {
@@ -211,9 +223,14 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
 
     allowedFields.lastActiveAt = new Date()
 
+    // Allow seed/admin patches of createdAt without mongoose timestamps overwriting them.
+    const updateOptions =
+        allowedFields.createdAt !== undefined ? { timestamps: false } : undefined
+
     const updated = await User.updateOne(
         { _id: req.user._id },
-        { $set: allowedFields }
+        { $set: allowedFields },
+        updateOptions
     )
 
     res.send({

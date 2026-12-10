@@ -34,6 +34,97 @@ function moveWithinDays(daysFromNow) {
     return date
 }
 
+/** Required fun prompt answered during signup (feed mockup). */
+const REQUIRED_SIGNUP_PROMPT = {
+    emoji: '🌶️',
+    prompt: 'My biggest hear me out...',
+}
+
+const REQUIRED_SIGNUP_ANSWERS = [
+    'peppa pig and i will not be explaining any further ✋.',
+    'pineapple on pizza is elite and i will die on this hill.',
+    'night showers only. morning showers feel illegal.',
+    'i unironically love grocery store sushi.',
+    'cold pizza for breakfast is a lifestyle.',
+    'i talk to my plants and they talk back.',
+    'the correct way to eat cereal is dry, milk on the side.',
+    'i will defend a 10pm bedtime like it is a personal brand.',
+    'matching socks are overrated. chaos is character.',
+    'i rewatch the same comfort show every rainy week.',
+    'gas station snacks hit harder than fancy restaurants.',
+    'i alphabetize my spices and i am not sorry.',
+    'walking pads while watching reality tv is peak adulthood.',
+    'i believe in leaving one dish in the sink as a treat.',
+    'airports are the best place to people-watch for free.',
+    'i will always choose the window seat, no debate.',
+    'hot take: early morning Target runs are a spiritual practice.',
+]
+
+const OPTIONAL_PROMPTS = [
+    {
+        emoji: '🏠',
+        prompt: 'The vibe I want at home is...',
+        answers: [
+            'quiet mornings, shared playlists, and zero sink drama.',
+            'cozy lamps, clean counters, and weekend farmers markets.',
+            'plants everywhere and a standing invite for tea.',
+        ],
+    },
+    {
+        emoji: '✨',
+        prompt: 'A green flag in a roommate is...',
+        answers: [
+            'someone who texts before having people over.',
+            'they refill what they finish — including coffee.',
+            'they communicate about chores without making it weird.',
+        ],
+    },
+    {
+        emoji: '🍜',
+        prompt: 'I will always share...',
+        answers: [
+            'my leftover takeout and the aux cord.',
+            'good thrift finds and honest apartment reviews.',
+            'my charger, my snacks, and my favorite hike spots.',
+        ],
+    },
+]
+
+function hashString(value) {
+    let hash = 0
+    for (let i = 0; i < value.length; i += 1) {
+        hash = (hash * 31 + value.charCodeAt(i)) >>> 0
+    }
+    return hash
+}
+
+function buildSeedPrompts(email) {
+    const hash = hashString(email)
+    const prompts = [
+        {
+            ...REQUIRED_SIGNUP_PROMPT,
+            answer: REQUIRED_SIGNUP_ANSWERS[hash % REQUIRED_SIGNUP_ANSWERS.length],
+        },
+    ]
+
+    // ~half of seed users also get a second optional prompt for feed variety.
+    if (hash % 2 === 0) {
+        const optional = OPTIONAL_PROMPTS[hash % OPTIONAL_PROMPTS.length]
+        prompts.push({
+            emoji: optional.emoji,
+            prompt: optional.prompt,
+            answer: optional.answers[hash % optional.answers.length],
+        })
+    }
+
+    return prompts
+}
+
+function seedIsVerified(email) {
+    // Deterministic ~50% so re-seeds stay stable across runs.
+    return hashString(`verified:${email}`) % 2 === 0
+}
+
 const seedProfiles = [
     {
         email: 'seed.alice@padpal.dev',
@@ -375,19 +466,32 @@ const seedProfiles = [
         bio: 'Community college transfer heading to CSUN. First time living with a roommate.',
         images: portraitUrls('Woman', 40),
     },
-]
+].map((profile) => ({
+    ...profile,
+    prompts: buildSeedPrompts(profile.email),
+    isVerified: seedIsVerified(profile.email),
+}))
 
 function usernameFromEmail(email) {
     return email.split('@')[0].replace(/\./g, '_')
 }
 
 async function upsertSeedUser(profile) {
+    const { images, ...userFields } = profile
     const seedProfile = {
-        ...profile,
+        ...userFields,
         username: profile.username || usernameFromEmail(profile.email),
         isOnboarded: true,
         lastActiveAt: new Date(),
         password: SEED_PASSWORD,
+        // Ensure required signup prompt + verification flag land on every upsert.
+        prompts: profile.prompts?.length
+            ? profile.prompts
+            : buildSeedPrompts(profile.email),
+        isVerified:
+            typeof profile.isVerified === 'boolean'
+                ? profile.isVerified
+                : seedIsVerified(profile.email),
     }
 
     let user = await User.findOne({ email: profile.email })
@@ -402,7 +506,7 @@ async function upsertSeedUser(profile) {
 
     await Image.deleteMany({ owner: user._id })
 
-    const imageDocs = profile.images.map((url) => ({
+    const imageDocs = (images || []).map((url) => ({
         owner: user._id,
         image: url,
     }))
@@ -499,7 +603,10 @@ module.exports = {
     SEED_PASSWORD,
     CITY,
     HEYAB_EMAIL,
+    REQUIRED_SIGNUP_PROMPT,
     seedProfiles,
+    buildSeedPrompts,
+    seedIsVerified,
     upsertAllSeedUsers,
     seedHeyabMutualMatches,
     seedHeyabChatMessages,

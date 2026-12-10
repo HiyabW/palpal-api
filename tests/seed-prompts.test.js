@@ -1,0 +1,38 @@
+const {
+  REQUIRED_SIGNUP_PROMPT,
+  seedProfiles,
+  buildSeedPrompts,
+  seedIsVerified,
+} = require('../scripts/seed-data')
+
+describe('seed prompts + verification', () => {
+  test('every seed profile has the required signup fun prompt', () => {
+    expect(seedProfiles.length).toBeGreaterThan(0)
+
+    for (const profile of seedProfiles) {
+      expect(Array.isArray(profile.prompts)).toBe(true)
+      expect(profile.prompts.length).toBeGreaterThanOrEqual(1)
+      expect(profile.prompts[0]).toMatchObject({
+        emoji: REQUIRED_SIGNUP_PROMPT.emoji,
+        prompt: REQUIRED_SIGNUP_PROMPT.prompt,
+      })
+      expect(profile.prompts[0].answer.length).toBeGreaterThan(0)
+    }
+  })
+
+  test('buildSeedPrompts is deterministic and always includes required prompt', () => {
+    const email = 'seed.gina@padpal.dev'
+    expect(buildSeedPrompts(email)).toEqual(buildSeedPrompts(email))
+    expect(buildSeedPrompts(email)[0].prompt).toBe(REQUIRED_SIGNUP_PROMPT.prompt)
+  })
+
+  test('isVerified defaults randomly across seed users (boolean, mixed)', () => {
+    const flags = seedProfiles.map((profile) => profile.isVerified)
+    expect(flags.every((value) => typeof value === 'boolean')).toBe(true)
+    expect(flags.includes(true)).toBe(true)
+    expect(flags.includes(false)).toBe(true)
+    expect(seedIsVerified('seed.gina@padpal.dev')).toBe(
+      seedIsVerified('seed.gina@padpal.dev')
+    )
+  })
+})
