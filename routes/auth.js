@@ -2,7 +2,13 @@ const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
 const User = require('../models/userModels')
-const { registerSchema, loginSchema, surveySchema } = require('../helpers/validationSchema')
+const {
+    registerSchema,
+    loginSchema,
+    surveySchema,
+    phoneSendCodeSchema,
+    phoneVerifyCodeSchema,
+} = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
@@ -11,9 +17,14 @@ const {
     getPromptCatalogPublic,
     normalizePromptAnswers,
 } = require('../helpers/promptCatalog')
+const {
+    checkPhoneVerification,
+    normalizePhoneDigits,
+    sendPhoneVerification,
+} = require('../helpers/phoneVerify')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
-const { authLimiter } = require('../helpers/rateLimit')
+const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
 async function touchLastActive(userId) {
     await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })
@@ -35,6 +46,7 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             email: user.email,
             username: user.username,
             phone: user.phone,
+            phoneVerifiedAt: user.phoneVerifiedAt || null,
             name: user.name,
             gender: user.gender,
             roomsMode: user.roomsMode,
@@ -48,6 +60,51 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
         },
     })
 }))
+
+router.post(
+    '/phone/send-code',
+    verifyAccessToken,
+    phoneVerifyLimiter,
+    validate(phoneSendCodeSchema),
+    asyncHandler(async (req, res) => {
+        const phone = normalizePhoneDigits(req.body.phone)
+        const result = await sendPhoneVerification(phone)
+        res.send({
+            ok: true,
+            status: result.status,
+            mock: Boolean(result.mock),
+        })
+    })
+)
+
+router.post(
+    '/phone/verify-code',
+    verifyAccessToken,
+    phoneVerifyLimiter,
+    validate(phoneVerifyCodeSchema),
+    asyncHandler(async (req, res) => {
+        const phone = normalizePhoneDigits(req.body.phone)
+        await checkPhoneVerification(phone, req.body.code)
+
+        const phoneVerifiedAt = new Date()
+        await User.updateOne(
+            { _id: req.user._id },
+            {
+                $set: {
+                    phone,
+                    phoneVerifiedAt,
+                    lastActiveAt: new Date(),
+                },
+            }
+        )
+
+        res.send({
+            ok: true,
+            phone,
+            phoneVerifiedAt,
+        })
+    })
+)
 
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res, next) => {
     const doesExist = await User.findOne({ email: req.body.email })
@@ -170,6 +227,15 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
 
     const existingUser = await User.findById(req.user._id)
     if (!existingUser) throw createError.NotFound('User not found')
+
+    if (allowedFields.phone !== undefined) {
+        const nextPhone = normalizePhoneDigits(allowedFields.phone)
+        allowedFields.phone = nextPhone
+        const previous = normalizePhoneDigits(existingUser.phone || '')
+        if (nextPhone !== previous) {
+            allowedFields.phoneVerifiedAt = null
+        }
+    }
 
     const mergedProfile = {
         ...existingUser.toObject(),
