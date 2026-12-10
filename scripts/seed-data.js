@@ -135,20 +135,18 @@ function seedHandleFromEmail(email) {
         .toLowerCase()
 }
 
-/** Deterministic social links for feed mockup icons (every seed user gets IG). */
+/** Deterministic social links for feed mockup icons (every seed user gets IG + TikTok). */
 function buildSeedSocials(email) {
     const handle = seedHandleFromEmail(email)
     const hash = hashString(`socials:${email}`)
     const socials = {
         instagram: `https://instagram.com/${handle}.padpal`,
+        tiktok: `https://www.tiktok.com/@${handle}.padpal`,
     }
 
-    // Mix of X / TikTok presence so feed icons vary across profiles.
+    // Mix of X presence so not every card shows all three icons.
     if (hash % 3 !== 0) {
         socials.twitter = `https://x.com/${handle}_padpal`
-    }
-    if (hash % 2 === 0) {
-        socials.tiktok = `https://www.tiktok.com/@${handle}.padpal`
     }
 
     return socials

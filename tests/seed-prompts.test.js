@@ -37,13 +37,15 @@ describe('seed prompts + verification', () => {
     )
   })
 
-  test('every seed profile has an Instagram link (deterministic)', () => {
+  test('every seed profile has Instagram + TikTok links (deterministic)', () => {
     for (const profile of seedProfiles) {
       expect(profile.instagram).toMatch(/^https:\/\/instagram\.com\//)
+      expect(profile.tiktok).toMatch(/^https:\/\/www\.tiktok\.com\/@/)
     }
     expect(buildSeedSocials('seed.gina@padpal.dev')).toEqual(
       buildSeedSocials('seed.gina@padpal.dev')
     )
     expect(buildSeedSocials('seed.gina@padpal.dev').instagram).toContain('gina')
+    expect(buildSeedSocials('seed.gina@padpal.dev').tiktok).toContain('gina')
   })
 })
