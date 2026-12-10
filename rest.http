@@ -92,6 +92,23 @@ Content-Type: application/json
 ### Logout
 DELETE http://localhost:3007/auth/logout
 
+### Change password (KAN-61 profile settings)
+POST http://localhost:3007/auth/changePassword
+Content-Type: application/json
+
+{
+    "currentPassword": "heyab",
+    "newPassword": "heyab-new"
+}
+
+### Delete account (KAN-61 profile settings)
+POST http://localhost:3007/auth/deleteAccount
+Content-Type: application/json
+
+{
+    "password": "heyab-new"
+}
+
 ### Change email request (KAN-63) — mock returns confirmToken
 POST http://localhost:3007/auth/changeEmail
 Content-Type: application/json

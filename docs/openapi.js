@@ -118,6 +118,18 @@ const spec = {
                 },
             },
         },
+        '/auth/prompt-catalog': {
+            get: {
+                tags: ['Auth'],
+                summary: 'Funny prompt catalog for signup and settings',
+                description:
+                    'Returns ~5 prepicked funny prompts. Exactly one is marked required for signup (`My biggest hear me out...`). Clients may only submit answers whose `prompt`/`id` appear in this catalog.',
+                security: [],
+                responses: {
+                    200: json({ $ref: '#/components/schemas/PromptCatalogResponse' }),
+                },
+            },
+        },
         '/auth/me': {
             get: {
                 tags: ['Auth'],
@@ -137,7 +149,8 @@ const spec = {
                 description: [
                     'Partial update. At least one field is required.',
                     'A leading `@` is stripped from username and the value is stored lowercase.',
-                    '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, and phone are all set.',
+                    '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, phone, and the required signup fun prompt answer are all set.',
+                    '`prompts` must use catalog entries from `GET /auth/prompt-catalog` (max 5).',
                 ].join(' '),
                 security: bearerOrCookie,
                 requestBody: {
@@ -182,6 +195,63 @@ const spec = {
                         { $ref: '#/components/schemas/OkResponse' },
                         { ok: true }
                     ),
+                },
+            },
+        },
+        '/auth/changePassword': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Change password (profile settings)',
+                description:
+                    'Requires the current password. Rate limited like other auth writes. Profile preference updates continue to use `POST /auth/survey`; photo add/delete use `/images/*`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangePasswordRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Password updated.' }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Current password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/deleteAccount': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Delete account and purge related data',
+                description: [
+                    'Hard-deletes the authenticated user and cascades profile images (S3 + DB),',
+                    'matches, chats, conversations, listings they created, listing membership,',
+                    'blocks, and reports. Clears auth cookies on success.',
+                    'Optional `password` re-confirms ownership when the settings UI sends it.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/DeleteAccountRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Account deleted.' }
+                    ),
+                    401: errorResponse('Password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
                 },
             },
         },
@@ -629,6 +699,32 @@ const spec = {
                 type: 'object',
                 properties: { ok: { type: 'boolean', example: true } },
             },
+            MessageOkResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                },
+            },
+            ChangePasswordRequest: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword'],
+                properties: {
+                    currentPassword: { type: 'string', minLength: 4 },
+                    newPassword: { type: 'string', minLength: 4 },
+                },
+            },
+            DeleteAccountRequest: {
+                type: 'object',
+                properties: {
+                    password: {
+                        type: 'string',
+                        minLength: 4,
+                        description: 'Optional re-confirmation of the current password',
+                    },
+                    confirm: { type: 'boolean' },
+                },
+            },
             ChangeEmailRequest: {
                 type: 'object',
                 required: ['email', 'password'],
@@ -725,12 +821,53 @@ const spec = {
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
+                    isVerified: { type: 'boolean' },
+                    instagram: { type: 'string', example: 'https://instagram.com/demo.padpal' },
+                    twitter: { type: 'string', example: 'https://x.com/demo_padpal' },
+                    tiktok: { type: 'string', example: 'https://www.tiktok.com/@demo.padpal' },
+                    prompts: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PromptAnswer' },
+                    },
                 },
             },
             MeResponse: {
                 type: 'object',
                 properties: {
                     user: { $ref: '#/components/schemas/MeUser' },
+                },
+            },
+            PromptCatalogEntry: {
+                type: 'object',
+                required: ['id', 'prompt', 'emoji', 'required'],
+                properties: {
+                    id: { type: 'string', example: 'hear-me-out' },
+                    prompt: { type: 'string', example: 'My biggest hear me out...' },
+                    emoji: { type: 'string', example: '🌶️' },
+                    required: { type: 'boolean' },
+                },
+            },
+            PromptAnswer: {
+                type: 'object',
+                required: ['prompt', 'answer'],
+                properties: {
+                    id: { type: 'string', example: 'hear-me-out' },
+                    prompt: { type: 'string', example: 'My biggest hear me out...' },
+                    emoji: { type: 'string', example: '🌶️' },
+                    answer: {
+                        type: 'string',
+                        example: 'peppa pig and i will not be explaining any further ✋.',
+                    },
+                },
+            },
+            PromptCatalogResponse: {
+                type: 'object',
+                properties: {
+                    prompts: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PromptCatalogEntry' },
+                    },
+                    requiredPromptId: { type: 'string', example: 'hear-me-out' },
                 },
             },
             SurveyRequest: {
@@ -769,6 +906,31 @@ const spec = {
                     bio: { type: 'string' },
                     expectedMoveOut: { type: 'string', description: 'Date or date-time string' },
                     hobbies: { type: 'array', items: { type: 'string' } },
+                    instagram: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'Instagram profile URL (empty string clears).',
+                        example: 'https://instagram.com/demo.padpal',
+                    },
+                    twitter: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'X/Twitter profile URL (empty string clears).',
+                        example: 'https://x.com/demo_padpal',
+                    },
+                    tiktok: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'TikTok profile URL (empty string clears).',
+                        example: 'https://www.tiktok.com/@demo.padpal',
+                    },
+                    prompts: {
+                        type: 'array',
+                        maxItems: 5,
+                        items: { $ref: '#/components/schemas/PromptAnswer' },
+                        description:
+                            'Answers must match GET /auth/prompt-catalog. Required signup prompt must be present before isOnboarded can become true.',
+                    },
                 },
             },
             UpdateResult: {

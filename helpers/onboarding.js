@@ -1,3 +1,5 @@
+const { hasRequiredSignupPrompt } = require('./promptCatalog')
+
 const SLIM_REQUIRED_FIELDS = [
     'age',
     'agePreferences',
@@ -22,7 +24,10 @@ function hasValue(field, value) {
 
 function hasSlimOnboardingComplete(user) {
     if (!user) return false
-    return SLIM_REQUIRED_FIELDS.every((field) => hasValue(field, user[field]))
+    return (
+        SLIM_REQUIRED_FIELDS.every((field) => hasValue(field, user[field])) &&
+        hasRequiredSignupPrompt(user)
+    )
 }
 
 module.exports = {
