@@ -14,7 +14,7 @@ Give clients one authenticated edit endpoint for profile text, social links, and
 |---|---|
 | Approach | New `PATCH /auth/profile` + shared field-update helper; keep survey |
 | Photo sync | Desired-set replace when `images` is present |
-| Socials | Add `instagram`, `tiktok`, `twitter` |
+| Socials | Reuse existing User fields `instagram`, `tiktok`, `twitter` (already on survey/seeds) |
 | Survey | Remains onboarding path; no image sync; shares field-update helper |
 | Incremental image routes | Keep `/images/addImages`, `/deleteImage`, `/deleteImages` |
 
@@ -25,8 +25,8 @@ Give clients one authenticated edit endpoint for profile text, social links, and
 - Auth: same as survey (access token cookie or Bearer).
 - Validation: Joi object, `.min(1)` — at least one top-level key required.
 - Body (all keys optional except that constraint):
-  - Survey allowlist: `username`, `phone`, `name`, `age`, `gender`, `genderPreferences`, `agePreferences`, `budget`, `city`, `roomsMode`, `cleanlinessPreferences`, `guestPreferences`, `leaseType`, `petPreferences`, `smokerPreferences`, `bio`, `expectedMoveOut`, `hobbies`
-  - Socials: `instagram`, `tiktok`, `twitter` — strings; leading `@` stripped and trimmed; `null` or `""` clears the field
+  - Same allowlist as survey text/profile fields on `padpal-v2`, including existing socials and prompts: `username`, `phone`, `name`, `age`, `gender`, `genderPreferences`, `agePreferences`, `budget`, `city`, `roomsMode`, `cleanlinessPreferences`, `guestPreferences`, `leaseType`, `petPreferences`, `smokerPreferences`, `bio`, `expectedMoveOut`, `hobbies`, `instagram`, `twitter`, `tiktok`, `prompts` (plus any other keys already allowlisted on survey)
+  - Socials: plain strings (handles or URLs), `trim`, `max(300)`, `""` clears — match current survey Joi; do **not** force `@`-stripping or URL canonicalization in this change (seeds already store full profile URLs)
   - `images`: `string[]` of public S3 profile URLs already uploaded via presign
     - **omit** → do not touch photos
     - **`[]`** → delete all tracked profile images for the user (Mongo + S3)
@@ -44,7 +44,7 @@ Give clients one authenticated edit endpoint for profile text, social links, and
 
 ### Unchanged
 
-- `POST /auth/survey` — onboarding / partial text prefs only (no `images` on this path; socials are written via PATCH only in this change)
+- `POST /auth/survey` — onboarding / partial profile prefs (already includes socials/prompts); **no `images` desired-set** on this path
 - `POST /images/presignUpload` — clients still upload bytes to S3 first, then pass `imageUrl`s into PATCH `images` (or the existing add/delete routes)
 - `POST /images/addImages` / `deleteImage` / `deleteImages` — remain for incremental or admin-style use
 
@@ -52,13 +52,7 @@ Give clients one authenticated edit endpoint for profile text, social links, and
 
 ### User
 
-Add optional string fields:
-
-- `instagram`
-- `tiktok`
-- `twitter`
-
-No uniqueness constraints on socials.
+No new social fields — `instagram`, `twitter`, and `tiktok` already exist as optional strings. PATCH reads/writes them through the shared helper the same way survey does.
 
 ### Image
 
@@ -76,10 +70,11 @@ Extract logic currently inline in `POST /auth/survey` into a reusable helper (e.
 
 1. Drop keys whose value is `undefined` (partial update).
 2. Normalize `username` via existing `normalizeUsername`; reject conflicts with **409**.
-3. Normalize socials when present (strip leading `@`, trim). Clears (`null` or `""`) are stored as **`null`** via `$set` so the field is explicit.
-4. Merge with existing user for `hasSlimOnboardingComplete`; set `isOnboarded: true` when complete.
-5. Set `lastActiveAt` to now.
-6. `$set` allowlisted fields only (never password/email from this path).
+3. Pass through socials as trimmed strings (including `""` clears), matching survey — no new normalization beyond what survey already does.
+4. Preserve existing survey side behaviors already on `padpal-v2` when those fields are present (e.g. prompt normalization, phone re-verify reset).
+5. Merge with existing user for `hasSlimOnboardingComplete`; set `isOnboarded: true` when complete.
+6. Set `lastActiveAt` to now.
+7. `$set` allowlisted fields only (never password/email from this path).
 
 `POST /auth/survey` calls this helper with survey-validated fields only.  
 `PATCH /auth/profile` calls this helper, then runs image sync if `images` was present.
@@ -113,7 +108,7 @@ Profile `$set` / Image writes failing after validation → **500**.
 ## Testing
 
 - PATCH text-only: fields update; images unchanged
-- Socials: `@foo` → stored without `@`; `null`/`""` clears
+- Socials: update / clear with `""` same as survey
 - `images` add / reorder (positions) / remove (Mongo + S3 delete invoked) / `[]` clears all
 - Foreign or non-bucket URL rejected
 - Username conflict → 409; empty body → 400
@@ -124,11 +119,12 @@ Profile `$set` / Image writes failing after validation → **500**.
 - Document `PATCH /auth/profile` in `docs/openapi.js` and add `rest.http` examples
 - Ship on `padpal-v2`
 - Clients: onboard via survey; upload via presign; edit screen calls PATCH with the full remaining URL list
-- No data migration required beyond new optional fields; `position` backfilled on first desired-set sync
+- No User-field migration; Image `position` backfilled on first desired-set sync
 
 ## Out of scope
 
 - Changing how listing photos are stored
 - Deleting orphan S3 keys not present in Mongo
 - Removing `/images/addImages` or survey
+- Canonicalizing social URLs vs handles
 - Frontend / mobile UI work
