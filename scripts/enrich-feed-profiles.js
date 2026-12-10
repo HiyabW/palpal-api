@@ -23,6 +23,7 @@ const ENRICHMENTS = [
       instagram: 'https://instagram.com/gina.padpal',
       twitter: 'https://x.com/gina_padpal',
       tiktok: 'https://www.tiktok.com/@gina.padpal',
+      joinedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
       createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
       prompts: [
         {
@@ -43,6 +44,7 @@ const ENRICHMENTS = [
     patch: {
       instagram: 'https://instagram.com/maya.padpal',
       twitter: 'https://x.com/maya_padpal',
+      joinedAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
       createdAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
       prompts: [
         {

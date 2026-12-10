@@ -57,6 +57,7 @@ const surveySchema = Joi.object({
         .max(8)
         .optional(),
     createdAt: Joi.date().optional(),
+    joinedAt: Joi.date().optional(),
 }).min(1)
 
 const listingFieldsSchema = {

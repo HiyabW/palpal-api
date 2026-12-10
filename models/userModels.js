@@ -117,6 +117,11 @@ const UserSchema = new Schema({
         required: false,
         default: undefined,
     },
+    // Explicit join date for “New here” (ObjectId age is unreliable for seeded users).
+    joinedAt: {
+        type: Date,
+        required: false,
+    },
     isOnboarded: {
         type: Boolean,
         default: false,
