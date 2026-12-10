@@ -4,7 +4,6 @@ const createError = require('http-errors')
 const Chat = require('../models/chatModels')
 const User = require('../models/userModels')
 const Match = require('../models/matchModels')
-const Image = require('../models/imageModels')
 const Conversation = require('../models/conversationModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
@@ -20,6 +19,7 @@ const {
     areUsersBlocked,
     getBlockedUserIds,
 } = require('../helpers/moderation')
+const { listProfileImages } = require('../helpers/syncProfileImages')
 
 const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
@@ -146,7 +146,7 @@ async function buildChatsPayload(currUserId, messageLimit) {
         )
         const user = await User.findOne({ _id: visibleMatches[i] })
         const name = user?.name
-        const userImageArray = await Image.find({ owner: visibleMatches[i] })
+        const userImageArray = await listProfileImages(visibleMatches[i])
         const pfp = userImageArray[0]?.image
 
         messages[visibleMatches[i]] = { name, id, pfp, sortedMessages, hasMore }

@@ -147,10 +147,11 @@ const spec = {
                 tags: ['Auth'],
                 summary: 'Update profile and onboarding answers',
                 description: [
-                    'Partial update. At least one field is required.',
+                    'Partial update for onboarding. At least one field is required.',
                     'A leading `@` is stripped from username and the value is stored lowercase.',
                     '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, phone, and the required signup fun prompt answer are all set.',
                     '`prompts` must use catalog entries from `GET /auth/prompt-catalog` (max 5).',
+                    'Does not accept an `images` desired-set — use `PATCH /auth/profile` (or `/images/*`) for photos.',
                 ].join(' '),
                 security: bearerOrCookie,
                 requestBody: {
@@ -165,6 +166,37 @@ const spec = {
                     200: json({ $ref: '#/components/schemas/SurveyResponse' }),
                     400: errorResponse('Validation failed'),
                     401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('User not found'),
+                    409: errorResponse('Username is already taken'),
+                },
+            },
+        },
+        '/auth/profile': {
+            patch: {
+                tags: ['Auth'],
+                summary: 'Edit profile (text, socials, desired-set photos)',
+                description: [
+                    'Partial update for the edit-profile screen. At least one field is required.',
+                    'Accepts the same profile fields as `POST /auth/survey`, plus optional `images`.',
+                    'When `images` is omitted, photos are left unchanged.',
+                    'When `images` is `[]`, every tracked profile image is deleted from Mongo and S3.',
+                    'When `images` is a non-empty array, it is the exact desired set (order = `position`); URLs must already be uploaded via `/images/presignUpload` and owned by the caller.',
+                    'Incremental `/images/addImages` and `/images/deleteImage` remain available.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ProfilePatchRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ProfilePatchResponse' }),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Image URL is not owned by the caller'),
                     404: errorResponse('User not found'),
                     409: errorResponse('Username is already taken'),
                 },
@@ -203,7 +235,7 @@ const spec = {
                 tags: ['Auth'],
                 summary: 'Change password (profile settings)',
                 description:
-                    'Requires the current password. Rate limited like other auth writes. Profile preference updates continue to use `POST /auth/survey`; photo add/delete use `/images/*`.',
+                    'Requires the current password. Rate limited like other auth writes. Prefer `PATCH /auth/profile` for edit-profile text/socials and desired-set photos; `POST /auth/survey` remains for onboarding; incremental photo routes under `/images/*` remain available.',
                 security: bearerOrCookie,
                 requestBody: {
                     required: true,
@@ -422,7 +454,7 @@ const spec = {
             post: {
                 tags: ['Images'],
                 summary: 'Presign an S3 upload',
-                description: 'Returns a PUT URL that expires in 300 seconds. The object key is `profiles/{userId}/{uuid}.{ext}`. Upload with the same Content-Type, then save `imageUrl` via `/images/addImages` or a listing `photos` array.',
+                description: 'Returns a PUT URL that expires in 300 seconds. The object key is `profiles/{userId}/{uuid}.{ext}`. Upload with the same Content-Type, then save `imageUrl` via `PATCH /auth/profile` (`images` desired-set), `/images/addImages`, or a listing `photos` array.',
                 security: bearerOrCookie,
                 requestBody: {
                     required: true,
@@ -845,6 +877,41 @@ const spec = {
                     isOnboarded: { type: 'boolean' },
                 },
             },
+            ProfilePatchRequest: {
+                allOf: [
+                    { $ref: '#/components/schemas/SurveyRequest' },
+                    {
+                        type: 'object',
+                        properties: {
+                            images: {
+                                type: 'array',
+                                description:
+                                    'Desired-set of public S3 profile image URLs. Omit to leave photos unchanged; empty array clears all tracked photos.',
+                                items: { type: 'string', format: 'uri' },
+                            },
+                        },
+                    },
+                ],
+            },
+            ProfileImageRef: {
+                type: 'object',
+                properties: {
+                    image: { type: 'string', format: 'uri' },
+                    position: { type: 'integer', nullable: true, description: '0-based display order; first image is the PFP' },
+                },
+            },
+            ProfilePatchResponse: {
+                type: 'object',
+                properties: {
+                    updated: { $ref: '#/components/schemas/UpdateResult' },
+                    isOnboarded: { type: 'boolean' },
+                    user: { $ref: '#/components/schemas/User' },
+                    images: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ProfileImageRef' },
+                    },
+                },
+            },
             User: {
                 type: 'object',
                 description: 'Mongoose user document. `/feed/getUser` omits password. The ranked feed aggregate currently includes it.',
@@ -880,6 +947,11 @@ const spec = {
                     _id: objectId,
                     owner: objectId,
                     image: { type: 'string', format: 'uri' },
+                    position: {
+                        type: 'integer',
+                        nullable: true,
+                        description: '0-based display order when set by PATCH /auth/profile or /images/addImages',
+                    },
                 },
             },
             GetUserResponse: {

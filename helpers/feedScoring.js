@@ -231,8 +231,11 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
         {
             $lookup: {
                 from: 'images',
-                localField: '_id',
-                foreignField: 'owner',
+                let: { ownerId: '$_id' },
+                pipeline: [
+                    { $match: { $expr: { $eq: ['$owner', '$$ownerId'] } } },
+                    { $sort: { position: 1, _id: 1 } },
+                ],
                 as: 'userImages',
             },
         },

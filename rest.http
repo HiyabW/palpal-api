@@ -92,6 +92,21 @@ Content-Type: application/json
 ### Logout
 DELETE http://localhost:3007/auth/logout
 
+### Edit profile (text + socials + desired-set photos)
+PATCH http://localhost:3007/auth/profile
+Content-Type: application/json
+
+{
+    "bio": "Updated from edit profile",
+    "instagram": "https://instagram.com/demo.padpal",
+    "twitter": "https://x.com/demo_padpal",
+    "tiktok": "https://www.tiktok.com/@demo.padpal",
+    "images": [
+        "https://YOUR_BUCKET.s3.YOUR_REGION.amazonaws.com/profiles/USER_ID/UUID1.jpg",
+        "https://YOUR_BUCKET.s3.YOUR_REGION.amazonaws.com/profiles/USER_ID/UUID2.jpg"
+    ]
+}
+
 ### Change password (KAN-61 profile settings)
 POST http://localhost:3007/auth/changePassword
 Content-Type: application/json

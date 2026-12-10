@@ -39,6 +39,12 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
         throw error
     }
 
+    const existing = await Image.find({ owner: req.user._id }).select('position')
+    let nextPosition = existing.reduce((max, doc) => {
+        const value = typeof doc.position === 'number' ? doc.position : -1
+        return Math.max(max, value)
+    }, -1) + 1
+
     for (let i = 0; i < images.length; ++i) {
         const imageUrl = images[i]
 
@@ -54,8 +60,13 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
             throw error
         }
 
-        const image = new Image({ owner: req.user._id, image: imageUrl })
+        const image = new Image({
+            owner: req.user._id,
+            image: imageUrl,
+            position: nextPosition,
+        })
         await image.save()
+        nextPosition += 1
     }
 
     res.send({ success: true })

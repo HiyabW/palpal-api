@@ -6,6 +6,7 @@ const {
     registerSchema,
     loginSchema,
     surveySchema,
+    profilePatchSchema,
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     changePasswordSchema,
@@ -13,11 +14,9 @@ const {
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
-const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
 const {
     REQUIRED_SIGNUP_PROMPT_ID,
     getPromptCatalogPublic,
-    normalizePromptAnswers,
 } = require('../helpers/promptCatalog')
 const {
     checkPhoneVerification,
@@ -25,6 +24,8 @@ const {
     sendPhoneVerification,
 } = require('../helpers/phoneVerify')
 const { deleteAccountData } = require('../helpers/deleteAccount')
+const { applyProfileUpdate } = require('../helpers/profileUpdate')
+const { listProfileImages, syncProfileImages } = require('../helpers/syncProfileImages')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -150,120 +151,51 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     res.send({ gender, id, isOnboarded })
 }))
 
-router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res, next) => {
-    const {
-        username,
-        phone,
-        name,
-        age,
-        gender,
-        genderPreferences,
-        agePreferences,
-        budget,
-        city,
-        roomsMode,
-        cleanlinessPreferences,
-        guestPreferences,
-        leaseType,
-        petPreferences,
-        smokerPreferences,
-        bio,
-        expectedMoveOut,
-        hobbies,
-        instagram,
-        twitter,
-        tiktok,
-        prompts,
-        createdAt,
-        joinedAt,
-    } = req.body
+router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res) => {
+    const { updated, isOnboarded } = await applyProfileUpdate(req.user._id, req.body)
+    res.send({ updated, isOnboarded })
+}))
 
-    const allowedFields = {
-        phone,
-        name,
-        age,
-        gender,
-        genderPreferences,
-        agePreferences,
-        budget,
-        city,
-        roomsMode,
-        cleanlinessPreferences,
-        guestPreferences,
-        leaseType,
-        petPreferences,
-        smokerPreferences,
-        bio,
-        expectedMoveOut,
-        hobbies,
-        instagram,
-        twitter,
-        tiktok,
-        prompts,
-        createdAt,
-        joinedAt,
-    }
+router.patch('/profile', verifyAccessToken, validate(profilePatchSchema), asyncHandler(async (req, res) => {
+    const { images, ...profileFields } = req.body
+    const hasProfileFields = Object.keys(profileFields).length > 0
 
-    if (username !== undefined) {
-        const normalizedUsername = normalizeUsername(username)
-        const taken = await User.findOne({
-            username: normalizedUsername,
-            _id: { $ne: req.user._id },
-        })
-        if (taken) throw createError.Conflict('Username is already taken')
-        allowedFields.username = normalizedUsername
-    }
+    let user
+    let isOnboarded
+    let updated
 
-    Object.keys(allowedFields).forEach((key) => {
-        if (allowedFields[key] === undefined) {
-            delete allowedFields[key]
+    if (hasProfileFields) {
+        ;({ user, isOnboarded, updated } = await applyProfileUpdate(req.user._id, profileFields))
+    } else {
+        user = await User.findById(req.user._id).select('-password')
+        if (!user) throw createError.NotFound('User not found')
+        isOnboarded = Boolean(user.isOnboarded)
+        updated = {
+            acknowledged: true,
+            matchedCount: 1,
+            modifiedCount: 0,
+            upsertedCount: 0,
+            upsertedId: null,
         }
-    })
-
-    if (allowedFields.prompts !== undefined) {
-        try {
-            allowedFields.prompts = normalizePromptAnswers(allowedFields.prompts)
-        } catch (err) {
-            throw createError.BadRequest(err.message || 'Invalid prompts')
-        }
+        await touchLastActive(req.user._id)
+        user = await User.findById(req.user._id).select('-password')
     }
 
-    const existingUser = await User.findById(req.user._id)
-    if (!existingUser) throw createError.NotFound('User not found')
-
-    if (allowedFields.phone !== undefined) {
-        const nextPhone = normalizePhoneDigits(allowedFields.phone)
-        allowedFields.phone = nextPhone
-        const previous = normalizePhoneDigits(existingUser.phone || '')
-        if (nextPhone !== previous) {
-            allowedFields.phoneVerifiedAt = null
-        }
+    let imageDocs
+    if (Object.prototype.hasOwnProperty.call(req.body, 'images')) {
+        imageDocs = await syncProfileImages(req.user._id, images)
+    } else {
+        imageDocs = await listProfileImages(req.user._id)
     }
-
-    const mergedProfile = {
-        ...existingUser.toObject(),
-        ...allowedFields,
-    }
-
-    if (hasSlimOnboardingComplete(mergedProfile)) {
-        allowedFields.isOnboarded = true
-    }
-
-    allowedFields.lastActiveAt = new Date()
-
-    // Allow seed/admin patches of createdAt without mongoose timestamps overwriting them.
-    const updateOptions =
-        allowedFields.createdAt !== undefined ? { timestamps: false } : undefined
-
-    const updated = await User.updateOne(
-        { _id: req.user._id },
-        { $set: allowedFields },
-        updateOptions
-    )
 
     res.send({
         updated,
-        isOnboarded: Boolean(allowedFields.isOnboarded ?? existingUser.isOnboarded),
+        isOnboarded,
+        user,
+        images: imageDocs.map((doc) => ({
+            image: doc.image,
+            position: doc.position ?? null,
+        })),
     })
 }))
 

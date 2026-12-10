@@ -12,10 +12,15 @@ const ImageSchema = new Schema({
     image: {
         type: String,
         required: true
-    }
+    },
+    position: {
+        type: Number,
+        required: false,
+    },
 })
 
 ImageSchema.index({ owner: 1 })
+ImageSchema.index({ owner: 1, position: 1 })
 
 const Image = mongoose.model('image', ImageSchema)
 module.exports = Image
