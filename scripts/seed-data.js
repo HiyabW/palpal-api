@@ -155,7 +155,7 @@ function buildSeedSocials(email) {
 const seedProfiles = [
     {
         email: 'seed.alice@padpal.dev',
-        name: 'Alice Chen',
+        name: 'Alice',
         phone: '5550101001',
         gender: 'Woman',
         genderPreferences: ['Men', 'Women'],
@@ -175,7 +175,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.brian@padpal.dev',
-        name: 'Brian Ortiz',
+        name: 'Brian',
         phone: '5550101002',
         gender: 'Man',
         genderPreferences: ['Women', 'Men'],
@@ -195,7 +195,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.carmen@padpal.dev',
-        name: 'Carmen Reyes',
+        name: 'Carmen',
         phone: '5550101003',
         gender: 'Woman',
         genderPreferences: ['Women', 'Non binary'],
@@ -215,7 +215,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.david@padpal.dev',
-        name: 'David Kim',
+        name: 'David',
         phone: '5550101004',
         gender: 'Man',
         genderPreferences: ['Women'],
@@ -235,7 +235,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.elena@padpal.dev',
-        name: 'Elena Brooks',
+        name: 'Elena',
         phone: '5550101005',
         gender: 'Non binary',
         genderPreferences: ['Men', 'Women', 'Non binary'],
@@ -255,7 +255,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.frank@padpal.dev',
-        name: 'Frank Nguyen',
+        name: 'Frank',
         phone: '5550101006',
         gender: 'Man',
         genderPreferences: ['Men', 'Women'],
@@ -275,7 +275,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.gina@padpal.dev',
-        name: 'Gina Martinez',
+        name: 'Gina',
         phone: '5550101007',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
@@ -295,7 +295,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.hannah@padpal.dev',
-        name: 'Hannah Park',
+        name: 'Hannah',
         phone: '5550101008',
         gender: 'Woman',
         genderPreferences: ['Women'],
@@ -315,7 +315,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.isabel@padpal.dev',
-        name: 'Isabel Torres',
+        name: 'Isabel',
         phone: '5550101009',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
@@ -335,7 +335,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.jade@padpal.dev',
-        name: 'Jade Williams',
+        name: 'Jade',
         phone: '5550101010',
         gender: 'Woman',
         genderPreferences: ['Women'],
@@ -355,7 +355,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.kira@padpal.dev',
-        name: 'Kira Okafor',
+        name: 'Kira',
         phone: '5550101011',
         gender: 'Woman',
         genderPreferences: ['Women', 'Non binary'],
@@ -375,7 +375,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.luna@padpal.dev',
-        name: 'Luna Patel',
+        name: 'Luna',
         phone: '5550101012',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
@@ -395,7 +395,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.maya@padpal.dev',
-        name: 'Maya Johnson',
+        name: 'Maya',
         phone: '5550101013',
         gender: 'Woman',
         genderPreferences: ['Women'],
@@ -415,7 +415,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.nina@padpal.dev',
-        name: 'Nina Alvarez',
+        name: 'Nina',
         phone: '5550101014',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
@@ -435,7 +435,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.olivia@padpal.dev',
-        name: 'Olivia Chen',
+        name: 'Olivia',
         phone: '5550101015',
         gender: 'Woman',
         genderPreferences: ['Women'],
@@ -455,7 +455,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.priya@padpal.dev',
-        name: 'Priya Sharma',
+        name: 'Priya',
         phone: '5550101016',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
@@ -475,7 +475,7 @@ const seedProfiles = [
     },
     {
         email: 'seed.quinn@padpal.dev',
-        name: 'Quinn Foster',
+        name: 'Quinn',
         phone: '5550101017',
         gender: 'Woman',
         genderPreferences: ['Women'],
