@@ -28,7 +28,21 @@ const apiLimiter = rateLimit({
     },
 })
 
+const phoneVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: isTest ? 1000 : 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        error: {
+            status: 429,
+            message: 'Too many verification attempts. Try again in 15 minutes.',
+        },
+    },
+})
+
 module.exports = {
     apiLimiter,
     authLimiter,
+    phoneVerifyLimiter,
 }
