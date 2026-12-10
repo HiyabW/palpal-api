@@ -255,3 +255,35 @@ Content-Type: application/json
     "conversationId": "CONVERSATION_ID_HERE",
     "message": "Hey housemates"
 }
+
+### Health
+GET http://localhost:3007/health
+
+### Report a user
+POST http://localhost:3007/moderation/report
+Content-Type: application/json
+
+{
+    "targetType": "user",
+    "targetUserId": "USER_ID_HERE",
+    "reason": "Harassment"
+}
+
+### Block a user
+POST http://localhost:3007/moderation/block
+Content-Type: application/json
+
+{
+    "blockedUserId": "USER_ID_HERE"
+}
+
+### List blocks
+GET http://localhost:3007/moderation/blocks
+
+### Unblock a user
+DELETE http://localhost:3007/moderation/block
+Content-Type: application/json
+
+{
+    "blockedUserId": "USER_ID_HERE"
+}

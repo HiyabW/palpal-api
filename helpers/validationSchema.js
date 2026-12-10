@@ -96,6 +96,20 @@ const sendGroupMessageSchema = Joi.object({
     message: Joi.string().trim().min(1).required(),
 })
 
+const reportSchema = Joi.object({
+    targetType: Joi.string().valid('user', 'listing').required(),
+    targetUserId: objectIdString.optional(),
+    targetListingId: objectIdString.optional(),
+    reason: Joi.string().trim().min(3).max(1000).required(),
+}).xor('targetUserId', 'targetListingId')
+
+const blockSchema = Joi.object({
+    blockedUserId: objectIdString.optional(),
+    blockedListingId: objectIdString.optional(),
+}).xor('blockedUserId', 'blockedListingId')
+
+const unblockSchema = blockSchema
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -109,4 +123,7 @@ module.exports = {
     saveListingSwipeSchema,
     getListingMatchSchema,
     sendGroupMessageSchema,
+    reportSchema,
+    blockSchema,
+    unblockSchema,
 }
