@@ -113,11 +113,45 @@ const UserSchema = new Schema({
         type: Array,
         required: false
     },
+    instagram: {
+        type: String,
+        required: false,
+    },
+    twitter: {
+        type: String,
+        required: false,
+    },
+    tiktok: {
+        type: String,
+        required: false,
+    },
+    prompts: {
+        type: [
+            {
+                id: { type: String, required: false },
+                prompt: { type: String, required: true },
+                answer: { type: String, required: true },
+                emoji: { type: String, required: false },
+            },
+        ],
+        required: false,
+        default: undefined,
+    },
+    // Explicit join date for “New here” (ObjectId age is unreliable for seeded users).
+    joinedAt: {
+        type: Date,
+        required: false,
+    },
+    // Identity verification (FaceID / settings). Defaults false; set true after successful verify.
+    isVerified: {
+        type: Boolean,
+        default: false,
+    },
     isOnboarded: {
         type: Boolean,
         default: false,
     },
-})
+}, { timestamps: true })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
 
