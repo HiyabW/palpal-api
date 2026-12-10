@@ -287,3 +287,11 @@ Content-Type: application/json
 {
     "blockedUserId": "USER_ID_HERE"
 }
+### Complete FaceID / identity verification (KAN-62)
+POST http://localhost:3007/auth/verifyIdentity
+Content-Type: application/json
+
+{
+    "success": true,
+    "source": "settings"
+}

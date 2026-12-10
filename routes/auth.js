@@ -2,7 +2,12 @@ const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
 const User = require('../models/userModels')
-const { registerSchema, loginSchema, surveySchema } = require('../helpers/validationSchema')
+const {
+    registerSchema,
+    loginSchema,
+    surveySchema,
+    verifyIdentitySchema,
+} = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
@@ -28,6 +33,9 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             roomsMode: user.roomsMode,
             lastActiveAt: user.lastActiveAt,
             isOnboarded: user.isOnboarded,
+            isVerified: Boolean(user.isVerified),
+            identityVerifiedAt: user.identityVerifiedAt || null,
+            verificationStatus: user.isVerified ? 'complete' : 'incomplete',
         },
     })
 }))
@@ -185,6 +193,48 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
 
     res.send({ ok: true })
 }))
+
+router.post(
+    '/verifyIdentity',
+    verifyAccessToken,
+    authLimiter,
+    validate(verifyIdentitySchema),
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+
+        if (user.isVerified) {
+            return res.send({
+                ok: true,
+                isVerified: true,
+                identityVerifiedAt: user.identityVerifiedAt || null,
+                verificationStatus: 'complete',
+                message: 'Identity already verified.',
+            })
+        }
+
+        const identityVerifiedAt = new Date()
+        await User.updateOne(
+            { _id: user._id },
+            {
+                $set: {
+                    isVerified: true,
+                    identityVerifiedAt,
+                    lastActiveAt: new Date(),
+                },
+            }
+        )
+
+        res.send({
+            ok: true,
+            isVerified: true,
+            identityVerifiedAt,
+            verificationStatus: 'complete',
+            source: req.body.source || 'settings',
+            message: 'Identity verified.',
+        })
+    })
+)
 
 router.delete('/logout', asyncHandler(async (req, res) => {
     clearAuthCookies(res)

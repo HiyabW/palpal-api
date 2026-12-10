@@ -127,6 +127,10 @@ const UserSchema = new Schema({
         type: Boolean,
         default: false,
     },
+    identityVerifiedAt: {
+        type: Date,
+        required: false,
+    },
     isOnboarded: {
         type: Boolean,
         default: false,
