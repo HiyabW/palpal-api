@@ -1,0 +1,23 @@
+# PadPal API
+
+Express + Socket.io API (CommonJS) for roommate matching. MongoDB via Mongoose, Redis for feed caching, S3 for profile images, JWT auth via cookie or `Authorization: Bearer`.
+
+## Layout
+
+- `app.js` mounts routes and starts the HTTP server. `/auth` is public; every other prefix uses `verifyAccessToken`.
+- `routes/` are thin handlers. Wrap async work in `asyncHandler`. Validate bodies with Joi schemas from `helpers/validationSchema.js` and `helpers/validate.js`. Throw `http-errors`; the error handler in `app.js` shapes the response.
+- `models/` own persistence. `helpers/` own scoring, auth, storage, Redis, and sockets.
+- `req.user._id` is the authenticated user id (JWT `aud`).
+
+## Conventions
+
+- Match the surrounding file: CommonJS `require` / `module.exports`, existing naming, and the local semicolon style.
+- Keep route handlers small. Put reusable logic in `helpers/`.
+- Do not commit `.env` or secrets. Copy new env vars into `.env.example` with placeholders only.
+- Do not add dependencies, scripts, or docs the change does not need.
+
+## Comments
+
+Add a comment only when the code cannot be understood without it — a non-obvious invariant, a workaround, or a constraint the names do not show.
+
+Do not add comments that restate the code, narrate a change, or mark sections. Do not leave commented-out code. Prefer a clearer name or a smaller function over a comment.

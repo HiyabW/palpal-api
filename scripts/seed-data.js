@@ -8,11 +8,10 @@ const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
 const MESSAGES_PER_CHAT = 70
 
-const PLACEHOLDER_IMAGES = [
-    'https://placehold.co/600x800/e8eef5/334155?text=PadPal+1',
-    'https://placehold.co/600x800/e8eef5/334155?text=PadPal+2',
-    'https://placehold.co/600x800/e8eef5/334155?text=PadPal+3',
-]
+function portraitUrls(gender, startIdx, count = 3) {
+    const base = gender === 'Man' ? 'men' : 'women'
+    return Array.from({ length: count }, (_, i) => `https://randomuser.me/api/portraits/${base}/${startIdx + i}.jpg`)
+}
 
 function birthdayFromAge(age) {
     const date = new Date()
@@ -54,6 +53,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['Cooking', 'Hiking', 'Movies'],
         bio: 'Grad student looking for a quiet roommate near UCLA.',
+        images: portraitUrls('Woman', 1),
     },
     {
         email: 'seed.brian@padpal.dev',
@@ -73,6 +73,7 @@ const seedProfiles = [
         guestPreferences: 'Very Often',
         hobbies: ['Gym', 'Video Games', 'Cooking'],
         bio: 'Software engineer, early career, loves hosting game nights.',
+        images: portraitUrls('Man', 1),
     },
     {
         email: 'seed.carmen@padpal.dev',
@@ -92,6 +93,7 @@ const seedProfiles = [
         guestPreferences: 'Never',
         hobbies: ['Fashion', 'Makeup', 'Movies'],
         bio: 'Creative director with a small dog. Needs a pet-friendly place.',
+        images: portraitUrls('Woman', 4),
     },
     {
         email: 'seed.david@padpal.dev',
@@ -111,6 +113,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['Hiking', 'Gym', 'Cooking'],
         bio: 'Product manager relocating to LA for work.',
+        images: portraitUrls('Man', 4),
     },
     {
         email: 'seed.elena@padpal.dev',
@@ -130,6 +133,7 @@ const seedProfiles = [
         guestPreferences: 'Very Often',
         hobbies: ['Video Games', 'Movies', 'Fashion'],
         bio: 'Freelance designer looking for a flexible sublease downtown.',
+        images: portraitUrls('Woman', 7),
     },
     {
         email: 'seed.frank@padpal.dev',
@@ -149,6 +153,7 @@ const seedProfiles = [
         guestPreferences: 'Never',
         hobbies: ['Gym', 'Hiking', 'Cooking'],
         bio: 'Nursing student seeking a clean, quiet apartment share.',
+        images: portraitUrls('Man', 7),
     },
     {
         email: 'seed.gina@padpal.dev',
@@ -168,6 +173,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['👗 Fashion', '💄 Makeup', 'Movies'],
         bio: 'Stylist in West LA looking for a roommate who keeps things tidy.',
+        images: portraitUrls('Woman', 10),
     },
     {
         email: 'seed.hannah@padpal.dev',
@@ -187,6 +193,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['💄 Makeup', 'Cooking', 'Hiking'],
         bio: 'Marketing coordinator, early riser, loves brunch spots in Silver Lake.',
+        images: portraitUrls('Woman', 13),
     },
     {
         email: 'seed.isabel@padpal.dev',
@@ -206,6 +213,7 @@ const seedProfiles = [
         guestPreferences: 'Never',
         hobbies: ['👗 Fashion', 'Gym', 'Movies'],
         bio: 'Film production assistant seeking a calm home base near Hollywood.',
+        images: portraitUrls('Woman', 16),
     },
     {
         email: 'seed.jade@padpal.dev',
@@ -225,6 +233,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['👗 Fashion', '💄 Makeup', 'Video Games'],
         bio: 'USC senior studying design. Quiet during finals week.',
+        images: portraitUrls('Woman', 19),
     },
     {
         email: 'seed.kira@padpal.dev',
@@ -244,6 +253,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['Cooking', '👗 Fashion', 'Hiking'],
         bio: 'Healthcare admin relocating from the Valley. Non-smoker household only.',
+        images: portraitUrls('Woman', 22),
     },
     {
         email: 'seed.luna@padpal.dev',
@@ -263,6 +273,7 @@ const seedProfiles = [
         guestPreferences: 'Very Often',
         hobbies: ['💄 Makeup', 'Movies', 'Cooking'],
         bio: 'Content creator with a flexible schedule. Down for monthly lease.',
+        images: portraitUrls('Woman', 25),
     },
     {
         email: 'seed.maya@padpal.dev',
@@ -282,6 +293,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['👗 Fashion', 'Gym', '💄 Makeup'],
         bio: 'Boutique retail manager. Looking for someone equally into fashion and fitness.',
+        images: portraitUrls('Woman', 28),
     },
     {
         email: 'seed.nina@padpal.dev',
@@ -301,6 +313,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['Hiking', 'Cooking', '👗 Fashion'],
         bio: 'Teacher at an LA charter school. Prefers annual leases when possible.',
+        images: portraitUrls('Woman', 31),
     },
     {
         email: 'seed.olivia@padpal.dev',
@@ -320,6 +333,7 @@ const seedProfiles = [
         guestPreferences: 'Never',
         hobbies: ['💄 Makeup', '👗 Fashion', 'Movies'],
         bio: 'Grad student at UCLA Anderson. Needs a clean, quiet place to study.',
+        images: portraitUrls('Woman', 34),
     },
     {
         email: 'seed.priya@padpal.dev',
@@ -339,6 +353,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['Cooking', '💄 Makeup', 'Gym'],
         bio: 'Product designer at a startup. Open to monthly or annual lease.',
+        images: portraitUrls('Woman', 37),
     },
     {
         email: 'seed.quinn@padpal.dev',
@@ -358,6 +373,7 @@ const seedProfiles = [
         guestPreferences: 'Sometimes',
         hobbies: ['👗 Fashion', 'Video Games', '💄 Makeup'],
         bio: 'Community college transfer heading to CSUN. First time living with a roommate.',
+        images: portraitUrls('Woman', 40),
     },
 ]
 
@@ -386,7 +402,7 @@ async function upsertSeedUser(profile) {
 
     await Image.deleteMany({ owner: user._id })
 
-    const imageDocs = PLACEHOLDER_IMAGES.map((url) => ({
+    const imageDocs = profile.images.map((url) => ({
         owner: user._id,
         image: url,
     }))

@@ -10,6 +10,9 @@ const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
 
+const swaggerUi = require('swagger-ui-express')
+const openApiSpec = require('./docs/openapi')
+
 const authRoute = require('./routes/auth')
 const feedRoute = require('./routes/feed')
 const imageRoute = require('./routes/image')
@@ -33,6 +36,16 @@ app.use(express.urlencoded({ limit: "1mb", extended: true }))
 app.get('/', (req, res) => {
     res.send('PadPal API')
 })
+
+app.get('/api-docs.json', (req, res) => {
+    res.json(openApiSpec)
+})
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+    customSiteTitle: 'PadPal API',
+    swaggerOptions: {
+        persistAuthorization: true,
+    },
+}))
 
 
 app.use('/auth', authRoute)

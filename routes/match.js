@@ -17,9 +17,13 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
 
     if (!reverseMatch) return
 
-    const io = getIO()
-    io.to(String(fromUserId)).emit('match_created', { matchedUserId: String(toUserId) })
-    io.to(String(toUserId)).emit('match_created', { matchedUserId: String(fromUserId) })
+    try {
+        const io = getIO()
+        io.to(String(fromUserId)).emit('match_created', { matchedUserId: String(toUserId) })
+        io.to(String(toUserId)).emit('match_created', { matchedUserId: String(fromUserId) })
+    } catch (err) {
+        console.error('[socket] failed to emit match_created:', err.message)
+    }
 
     await invalidateChatCache(String(fromUserId))
     await invalidateChatCache(String(toUserId))
@@ -56,12 +60,7 @@ router.post('/unmatch', asyncHandler(async (req, res, next) => {
 
     await invalidateFeedCache(String(req.user._id))
 
-    if (match) {
-        res.send({ isAMatch: false })
-    }
-    else {
-        res.send({ isAMatch: false })
-    }
+    res.send({ isAMatch: false })
 }))
 
 module.exports = router;

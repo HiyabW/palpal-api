@@ -1,0 +1,963 @@
+const objectId = {
+    type: 'string',
+    pattern: '^[a-fA-F0-9]{24}$',
+    example: '673eed0fd24e7b1c05d6616e',
+}
+
+const errorResponse = (description) => ({
+    description,
+    content: {
+        'application/json': {
+            schema: { $ref: '#/components/schemas/ErrorResponse' },
+        },
+    },
+})
+
+const json = (schema, example) => ({
+    description: 'Success',
+    content: {
+        'application/json': {
+            schema,
+            ...(example ? { example } : {}),
+        },
+    },
+})
+
+const bearerOrCookie = [{ bearerAuth: [] }, { accessTokenCookie: [] }]
+
+const spec = {
+    openapi: '3.0.3',
+    info: {
+        title: 'PadPal API',
+        version: '1.0.0',
+        description: [
+            'REST API for PadPal, a roommate-matching platform.',
+            '',
+            'Protected routes accept either an httpOnly `accessToken` cookie or an `Authorization: Bearer <accessToken>` header. Register, login, and refresh set that cookie (1 hour) and a `refreshToken` cookie (7 days). Cookies are `Secure` and `SameSite=None` in production, and `SameSite=Lax` otherwise.',
+            '',
+            'Register and login are limited to 5 requests per 15 minutes per client.',
+            '',
+            'Socket.io uses the same access token (`handshake.auth.token` or the `accessToken` cookie) and joins the user to a room named with their user id. The server emits `match_created` with `{ matchedUserId }` and `new_message` with the saved chat document.',
+        ].join('\n'),
+    },
+    servers: [
+        { url: '/', description: 'This server' },
+    ],
+    tags: [
+        { name: 'Health' },
+        { name: 'Auth' },
+        { name: 'Feed' },
+        { name: 'Match' },
+        { name: 'Chat' },
+        { name: 'Images' },
+        { name: 'Listings' },
+    ],
+    paths: {
+        '/': {
+            get: {
+                tags: ['Health'],
+                summary: 'Service banner',
+                security: [],
+                responses: {
+                    200: {
+                        description: 'Plain-text banner',
+                        content: {
+                            'text/html': {
+                                schema: { type: 'string', example: 'PadPal API' },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        '/auth/register': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Create an account',
+                description: 'Creates a user, sets auth cookies, and returns the new user id. Rate limited.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/RegisterRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/RegisterResponse' },
+                        { id: '673eed0fd24e7b1c05d6616e' }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/login': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Log in',
+                description: 'Checks email and password, updates lastActiveAt, and sets auth cookies. Rate limited.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/LoginRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/LoginResponse' }),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Username/password not valid'),
+                    404: errorResponse('User not registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/me': {
+            get: {
+                tags: ['Auth'],
+                summary: 'Current user',
+                security: bearerOrCookie,
+                responses: {
+                    200: json({ $ref: '#/components/schemas/MeResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('User not found'),
+                },
+            },
+        },
+        '/auth/survey': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Update profile and onboarding answers',
+                description: [
+                    'Partial update. At least one field is required.',
+                    'A leading `@` is stripped from username and the value is stored lowercase.',
+                    '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, and phone are all set.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/SurveyRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/SurveyResponse' }),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('User not found'),
+                    409: errorResponse('Username is already taken'),
+                },
+            },
+        },
+        '/auth/refreshToken': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Rotate auth cookies',
+                description: 'Reads the `refreshToken` cookie, then sets a new access token and refresh token. No request body.',
+                security: [{ refreshTokenCookie: [] }],
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/OkResponse' },
+                        { ok: true }
+                    ),
+                    401: errorResponse('Missing or invalid refresh token'),
+                },
+            },
+        },
+        '/auth/logout': {
+            delete: {
+                tags: ['Auth'],
+                summary: 'Clear auth cookies',
+                security: [],
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/OkResponse' },
+                        { ok: true }
+                    ),
+                },
+            },
+        },
+        '/feed/getUser': {
+            post: {
+                tags: ['Feed'],
+                summary: 'Load a user and their images',
+                description: 'Looks up `id` when provided, otherwise the authenticated user. Password is omitted.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                properties: { id: objectId },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/GetUserResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/feed': {
+            post: {
+                tags: ['Feed'],
+                summary: 'Ranked roommate feed',
+                description: [
+                    'Returns candidates who match the current user\'s gender and city preferences, have a future expected move-out, and have not already been swiped on.',
+                    'Results are cached in Redis and ordered by compatibility score.',
+                    'Request body is ignored.',
+                ].join(' '),
+                security: bearerOrCookie,
+                responses: {
+                    200: json({ $ref: '#/components/schemas/FeedResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/match/saveMatch': {
+            post: {
+                tags: ['Match'],
+                summary: 'Save a swipe',
+                description: '`from` is always the authenticated user. A positive swipe that is already mutual emits `match_created` to both users and clears their chat caches. The feed cache for the swiper is cleared.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/SaveMatchRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/SaveMatchResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/match/getMatch': {
+            post: {
+                tags: ['Match'],
+                summary: 'Check whether the current user has positively swiped on someone',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/MatchTargetRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/MatchFlagResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/match/unmatch': {
+            post: {
+                tags: ['Match'],
+                summary: 'Set the current user\'s swipe to not a match',
+                description: 'Clears the current user\'s feed cache. Always responds with `{ isAMatch: false }`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/MatchTargetRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MatchFlagResponse' },
+                        { isAMatch: false }
+                    ),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/chat/getChats': {
+            post: {
+                tags: ['Chat'],
+                summary: 'List mutual matches and recent messages',
+                description: 'Mutual matches are users both sides have positively swiped. Each conversation includes the newest messages, newest first. Cached in Redis per user and limit.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChatLimitRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ChatsResponse' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/chat/getMessages': {
+            post: {
+                tags: ['Chat'],
+                summary: 'Page messages with one mutual match',
+                description: 'Messages are newest first. Pass `before` (ISO date) to load older pages.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/GetMessagesRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/MessagesPageResponse' }),
+                    400: errorResponse('partnerId is required'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Not a mutual match'),
+                },
+            },
+        },
+        '/chat/sendMessage': {
+            post: {
+                tags: ['Chat'],
+                summary: 'Send a chat message',
+                description: '`from` is the authenticated user. The saved message is emitted as `new_message` to the recipient, and both users\' chat caches are cleared.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/SendMessageRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ChatMessage' }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/images/presignUpload': {
+            post: {
+                tags: ['Images'],
+                summary: 'Presign an S3 upload',
+                description: 'Returns a PUT URL that expires in 300 seconds. The object key is `profiles/{userId}/{uuid}.{ext}`. Upload with the same Content-Type, then save `imageUrl` via `/images/addImages` or a listing `photos` array.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/PresignRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/PresignResponse' }),
+                    400: errorResponse('Missing or unsupported content type'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/images/addImages': {
+            post: {
+                tags: ['Images'],
+                summary: 'Save profile image URLs',
+                description: 'Each URL must already live in the configured bucket. Data URLs are rejected.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/AddImagesRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/SuccessResponse' },
+                        { success: true }
+                    ),
+                    400: errorResponse('Invalid image list or URL'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/images/deleteImage': {
+            post: {
+                tags: ['Images'],
+                summary: 'Delete one profile image',
+                description: 'Deletes the S3 object and the image document. The key must belong to the authenticated user.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/DeleteImageRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/SuccessResponse' },
+                        { success: true }
+                    ),
+                    400: errorResponse('Missing or disallowed image URL'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Image is not owned by the current user'),
+                },
+            },
+        },
+        '/images/deleteImages': {
+            post: {
+                tags: ['Images'],
+                summary: 'Delete every profile image for the current user',
+                description: 'No request body. Removes S3 objects and image documents owned by the authenticated user.',
+                security: bearerOrCookie,
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/SuccessResponse' },
+                        { success: true }
+                    ),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/listings': {
+            post: {
+                tags: ['Listings'],
+                summary: 'Create a draft listing',
+                description: 'The listing is created as `draft` and owned by the authenticated user. `address` is stored normalized as `addressNormalized`. Photo URLs must be objects uploaded by the creator.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ListingWriteRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ListingResponse' }),
+                    400: errorResponse('Validation failed or photo URL rejected'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/listings/{listingId}': {
+            put: {
+                tags: ['Listings'],
+                summary: 'Update a listing',
+                description: 'Caller must be the creator or an accepted tenant. Archived listings cannot be edited. At least one field is required. Photos must belong to an accepted member.',
+                security: bearerOrCookie,
+                parameters: [
+                    { $ref: '#/components/parameters/listingId' },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ListingWriteRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ListingResponse' }),
+                    400: errorResponse('Validation failed, archived listing, or invalid photos'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Not a listing member'),
+                    404: errorResponse('Listing not found'),
+                },
+            },
+        },
+        '/listings/{listingId}/publish': {
+            post: {
+                tags: ['Listings'],
+                summary: 'Publish a draft listing',
+                description: [
+                    'Only drafts can be published.',
+                    'Required before going live: address, city, neighborhood, bed, bath, rent, moveInDate, at least one photo, and at least one accepted roommate besides the creator.',
+                    'A second live listing at the same normalized address is rejected.',
+                ].join(' '),
+                security: bearerOrCookie,
+                parameters: [
+                    { $ref: '#/components/parameters/listingId' },
+                ],
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ListingResponse' }),
+                    400: errorResponse('Listing is not a complete draft'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Not a listing member'),
+                    404: errorResponse('Listing not found'),
+                    409: errorResponse('A live listing already exists for this address'),
+                },
+            },
+        },
+        '/listings/{listingId}/archive': {
+            post: {
+                tags: ['Listings'],
+                summary: 'Archive a listing',
+                security: bearerOrCookie,
+                parameters: [
+                    { $ref: '#/components/parameters/listingId' },
+                ],
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ListingResponse' }),
+                    400: errorResponse('Listing is already archived'),
+                    401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Not a listing member'),
+                    404: errorResponse('Listing not found'),
+                },
+            },
+        },
+    },
+    components: {
+        securitySchemes: {
+            bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                bearerFormat: 'JWT',
+                description: 'Access token. Same value as the `accessToken` cookie.',
+            },
+            accessTokenCookie: {
+                type: 'apiKey',
+                in: 'cookie',
+                name: 'accessToken',
+            },
+            refreshTokenCookie: {
+                type: 'apiKey',
+                in: 'cookie',
+                name: 'refreshToken',
+            },
+        },
+        parameters: {
+            listingId: {
+                name: 'listingId',
+                in: 'path',
+                required: true,
+                schema: objectId,
+            },
+        },
+        schemas: {
+            ErrorResponse: {
+                type: 'object',
+                required: ['error'],
+                properties: {
+                    error: {
+                        type: 'object',
+                        required: ['status', 'message'],
+                        properties: {
+                            status: { type: 'integer', example: 400 },
+                            message: { type: 'string' },
+                        },
+                    },
+                },
+            },
+            OkResponse: {
+                type: 'object',
+                properties: { ok: { type: 'boolean', example: true } },
+            },
+            SuccessResponse: {
+                type: 'object',
+                properties: { success: { type: 'boolean', example: true } },
+            },
+            Range: {
+                type: 'object',
+                properties: {
+                    min: { type: 'number' },
+                    max: { type: 'number' },
+                },
+            },
+            RegisterRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                    phone: { type: 'string' },
+                    name: { type: 'string' },
+                },
+            },
+            RegisterResponse: {
+                type: 'object',
+                properties: { id: objectId },
+            },
+            LoginRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                },
+            },
+            LoginResponse: {
+                type: 'object',
+                properties: {
+                    gender: { type: 'string', nullable: true },
+                    id: objectId,
+                    isOnboarded: { type: 'boolean' },
+                },
+            },
+            MeUser: {
+                type: 'object',
+                properties: {
+                    id: objectId,
+                    email: { type: 'string', format: 'email' },
+                    username: { type: 'string' },
+                    phone: { type: 'string' },
+                    name: { type: 'string' },
+                    gender: { type: 'string' },
+                    roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
+                    lastActiveAt: { type: 'string', format: 'date-time' },
+                    isOnboarded: { type: 'boolean' },
+                },
+            },
+            MeResponse: {
+                type: 'object',
+                properties: {
+                    user: { $ref: '#/components/schemas/MeUser' },
+                },
+            },
+            SurveyRequest: {
+                type: 'object',
+                minProperties: 1,
+                properties: {
+                    username: {
+                        type: 'string',
+                        description: '3-30 letters, numbers, or underscores. A leading @ is allowed and stripped.',
+                        example: 'keila_la',
+                    },
+                    phone: { type: 'string', minLength: 7 },
+                    name: { type: 'string' },
+                    age: { type: 'string', description: 'Date of birth', example: '10/03/2000' },
+                    gender: { type: 'string', example: 'Woman' },
+                    genderPreferences: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        example: ['Men', 'Women'],
+                    },
+                    agePreferences: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Range' },
+                    },
+                    budget: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Range' },
+                    },
+                    city: { type: 'array', items: { type: 'string' }, example: ['Los Angeles'] },
+                    roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
+                    cleanlinessPreferences: { type: 'string' },
+                    guestPreferences: { type: 'string' },
+                    leaseType: { type: 'array', items: { type: 'string' } },
+                    petPreferences: { type: 'string' },
+                    smokerPreferences: { type: 'string' },
+                    bio: { type: 'string' },
+                    expectedMoveOut: { type: 'string', description: 'Date or date-time string' },
+                    hobbies: { type: 'array', items: { type: 'string' } },
+                },
+            },
+            UpdateResult: {
+                type: 'object',
+                properties: {
+                    acknowledged: { type: 'boolean' },
+                    matchedCount: { type: 'integer' },
+                    modifiedCount: { type: 'integer' },
+                    upsertedCount: { type: 'integer' },
+                    upsertedId: { nullable: true },
+                },
+            },
+            SurveyResponse: {
+                type: 'object',
+                properties: {
+                    updated: { $ref: '#/components/schemas/UpdateResult' },
+                    isOnboarded: { type: 'boolean' },
+                },
+            },
+            User: {
+                type: 'object',
+                description: 'Mongoose user document. `/feed/getUser` omits password. The ranked feed aggregate currently includes it.',
+                properties: {
+                    _id: objectId,
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string' },
+                    phone: { type: 'string' },
+                    username: { type: 'string' },
+                    roomsMode: { type: 'string', enum: ['vacancy', 'fill'] },
+                    lastActiveAt: { type: 'string', format: 'date-time' },
+                    name: { type: 'string' },
+                    age: { type: 'string', format: 'date-time', description: 'Date of birth' },
+                    agePreferences: { type: 'array', items: { $ref: '#/components/schemas/Range' } },
+                    genderPreferences: { type: 'array', items: { type: 'string' } },
+                    cleanlinessPreferences: { type: 'string' },
+                    petPreferences: { type: 'string' },
+                    smokerPreferences: { type: 'string' },
+                    guestPreferences: { type: 'string' },
+                    budget: { type: 'array', items: { $ref: '#/components/schemas/Range' } },
+                    city: { type: 'array', items: { type: 'string' } },
+                    gender: { type: 'string' },
+                    leaseType: { type: 'array', items: { type: 'string' } },
+                    bio: { type: 'string' },
+                    expectedMoveOut: { type: 'string', format: 'date-time' },
+                    hobbies: { type: 'array', items: { type: 'string' } },
+                    isOnboarded: { type: 'boolean' },
+                },
+            },
+            Image: {
+                type: 'object',
+                properties: {
+                    _id: objectId,
+                    owner: objectId,
+                    image: { type: 'string', format: 'uri' },
+                },
+            },
+            GetUserResponse: {
+                type: 'object',
+                properties: {
+                    user: { $ref: '#/components/schemas/User' },
+                    images: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Image' },
+                    },
+                },
+            },
+            FeedResponse: {
+                type: 'object',
+                properties: {
+                    compatibleUsers: {
+                        type: 'object',
+                        additionalProperties: { $ref: '#/components/schemas/User' },
+                        description: 'Keyed by email',
+                    },
+                    scoring: {
+                        type: 'array',
+                        description: 'Pairs of [email, score], highest score first',
+                        items: {
+                            type: 'array',
+                            minItems: 2,
+                            maxItems: 2,
+                            items: {},
+                        },
+                    },
+                    images: {
+                        type: 'object',
+                        additionalProperties: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/Image' },
+                        },
+                        description: 'Keyed by email',
+                    },
+                },
+            },
+            SaveMatchRequest: {
+                type: 'object',
+                required: ['to', 'isAMatch'],
+                properties: {
+                    to: objectId,
+                    isAMatch: { type: 'boolean' },
+                },
+            },
+            Match: {
+                type: 'object',
+                properties: {
+                    _id: objectId,
+                    from: objectId,
+                    to: objectId,
+                    isAMatch: { type: 'boolean' },
+                },
+            },
+            SaveMatchResponse: {
+                type: 'object',
+                properties: {
+                    savedMatch: { $ref: '#/components/schemas/Match' },
+                },
+            },
+            MatchTargetRequest: {
+                type: 'object',
+                required: ['to'],
+                properties: { to: objectId },
+            },
+            MatchFlagResponse: {
+                type: 'object',
+                properties: { isAMatch: { type: 'boolean' } },
+            },
+            ChatLimitRequest: {
+                type: 'object',
+                properties: {
+                    limit: {
+                        type: 'integer',
+                        minimum: 1,
+                        maximum: 100,
+                        default: 25,
+                        description: 'Messages per conversation. Defaults to 25 and is capped at 100.',
+                    },
+                },
+            },
+            ChatMessage: {
+                type: 'object',
+                properties: {
+                    _id: objectId,
+                    message: { type: 'string' },
+                    from: objectId,
+                    to: objectId,
+                    date: { type: 'string', format: 'date-time' },
+                },
+            },
+            ChatThread: {
+                type: 'object',
+                properties: {
+                    name: { type: 'string' },
+                    id: objectId,
+                    pfp: { type: 'string', description: 'First profile image URL' },
+                    sortedMessages: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ChatMessage' },
+                    },
+                    hasMore: { type: 'boolean' },
+                },
+            },
+            ChatsResponse: {
+                type: 'object',
+                properties: {
+                    messages: {
+                        type: 'object',
+                        description: 'Keyed by the other user\'s id',
+                        additionalProperties: { $ref: '#/components/schemas/ChatThread' },
+                    },
+                },
+            },
+            GetMessagesRequest: {
+                type: 'object',
+                required: ['partnerId'],
+                properties: {
+                    partnerId: objectId,
+                    limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+                    before: {
+                        type: 'string',
+                        format: 'date-time',
+                        description: 'Return messages older than this timestamp',
+                    },
+                },
+            },
+            MessagesPageResponse: {
+                type: 'object',
+                properties: {
+                    messages: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ChatMessage' },
+                    },
+                    hasMore: { type: 'boolean' },
+                },
+            },
+            SendMessageRequest: {
+                type: 'object',
+                required: ['message', 'to'],
+                properties: {
+                    message: { type: 'string' },
+                    to: objectId,
+                    date: { type: 'string', format: 'date-time' },
+                },
+            },
+            PresignRequest: {
+                type: 'object',
+                required: ['contentType'],
+                properties: {
+                    contentType: {
+                        type: 'string',
+                        enum: ['image/jpeg', 'image/png', 'image/webp'],
+                    },
+                },
+            },
+            PresignResponse: {
+                type: 'object',
+                properties: {
+                    uploadUrl: { type: 'string', format: 'uri' },
+                    imageUrl: { type: 'string', format: 'uri' },
+                    key: { type: 'string', example: 'profiles/USER_ID/UUID.jpg' },
+                },
+            },
+            AddImagesRequest: {
+                type: 'object',
+                required: ['images'],
+                properties: {
+                    images: {
+                        type: 'array',
+                        minItems: 1,
+                        items: { type: 'string', format: 'uri' },
+                    },
+                },
+            },
+            DeleteImageRequest: {
+                type: 'object',
+                required: ['imageUrl'],
+                properties: {
+                    imageUrl: { type: 'string', format: 'uri' },
+                },
+            },
+            ListingWriteRequest: {
+                type: 'object',
+                properties: {
+                    address: { type: 'string', description: 'Stored as addressNormalized' },
+                    neighborhood: { type: 'string' },
+                    city: { type: 'string' },
+                    bed: { type: 'number', minimum: 0 },
+                    bath: { type: 'number', minimum: 0 },
+                    rent: { type: 'number', minimum: 0 },
+                    moveInDate: { type: 'string', description: 'Date or date-time string' },
+                    leaseType: { type: 'string' },
+                    about: { type: 'string' },
+                    photos: { type: 'array', items: { type: 'string', format: 'uri' } },
+                },
+            },
+            ListingTenant: {
+                type: 'object',
+                properties: {
+                    userId: objectId,
+                    status: { type: 'string', enum: ['pending', 'accepted'] },
+                    joinedAt: { type: 'string', format: 'date-time' },
+                },
+            },
+            Listing: {
+                type: 'object',
+                properties: {
+                    _id: objectId,
+                    addressNormalized: { type: 'string' },
+                    neighborhood: { type: 'string' },
+                    city: { type: 'string' },
+                    bed: { type: 'number' },
+                    bath: { type: 'number' },
+                    rent: { type: 'number' },
+                    moveInDate: { type: 'string', format: 'date-time' },
+                    leaseType: { type: 'string' },
+                    about: { type: 'string' },
+                    photos: { type: 'array', items: { type: 'string' } },
+                    status: { type: 'string', enum: ['draft', 'live', 'archived'] },
+                    createdBy: objectId,
+                    tenants: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ListingTenant' },
+                    },
+                    createdAt: { type: 'string', format: 'date-time' },
+                    updatedAt: { type: 'string', format: 'date-time' },
+                },
+            },
+            ListingResponse: {
+                type: 'object',
+                properties: {
+                    listing: { $ref: '#/components/schemas/Listing' },
+                },
+            },
+        },
+    },
+}
+
+module.exports = spec

@@ -7,7 +7,8 @@ const { buildFeedPipeline, formatFeedResponse } = require('../helpers/feedScorin
 const { getCachedFeed, setCachedFeed } = require('../helpers/redis')
 
 router.post('/getUser', asyncHandler(async (req, res, next) => {
-    const user = await User.findOne({ _id: req.user._id }).select('-password')
+    const lookupId = req.body.id || req.user._id
+    const user = await User.findOne({ _id: lookupId }).select('-password')
     let images = {}
     const currUserImages = await Image.find({ owner: user._id })
     images = [...currUserImages]
