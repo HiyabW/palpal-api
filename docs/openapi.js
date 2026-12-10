@@ -255,6 +255,68 @@ const spec = {
                 },
             },
         },
+        '/auth/changeEmail': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Request account email change',
+                description: [
+                    'Requires the current password. Stores a pending email and confirmation token.',
+                    'When SMTP is not configured (or `EMAIL_VERIFY_MOCK=1` / `NODE_ENV=test`), the response includes `confirmToken` for local confirmation.',
+                    'Call `POST /auth/confirmEmailChange` to apply the new email. JWT identity remains the user id.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangeEmailRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ChangeEmailResponse' },
+                        {
+                            ok: true,
+                            pendingEmail: 'new@example.com',
+                            message: 'Check your inbox to confirm the new email.',
+                            mock: true,
+                            confirmToken: 'hex-token',
+                        }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Password is incorrect'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/confirmEmailChange': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Confirm pending email change',
+                description:
+                    'Applies `pendingEmail` when the confirmation token is valid and unexpired. Auth cookies are refreshed when present.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ConfirmEmailChangeRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ConfirmEmailChangeResponse' },
+                        { ok: true, email: 'new@example.com', message: 'Email updated.' }
+                    ),
+                    400: errorResponse('Invalid or expired email change token'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
         '/feed/getUser': {
             post: {
                 tags: ['Feed'],
@@ -663,6 +725,42 @@ const spec = {
                     confirm: { type: 'boolean' },
                 },
             },
+            ChangeEmailRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                },
+            },
+            ChangeEmailResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    pendingEmail: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                    mock: { type: 'boolean' },
+                    confirmToken: {
+                        type: 'string',
+                        description: 'Only returned in mock/test when SMTP is not configured',
+                    },
+                },
+            },
+            ConfirmEmailChangeRequest: {
+                type: 'object',
+                required: ['token'],
+                properties: {
+                    token: { type: 'string', minLength: 16 },
+                },
+            },
+            ConfirmEmailChangeResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    email: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                },
+            },
             SuccessResponse: {
                 type: 'object',
                 properties: { success: { type: 'boolean', example: true } },
@@ -709,8 +807,15 @@ const spec = {
                 properties: {
                     id: objectId,
                     email: { type: 'string', format: 'email' },
+                    pendingEmail: {
+                        type: 'string',
+                        format: 'email',
+                        nullable: true,
+                        description: 'Set while an email change confirmation is outstanding',
+                    },
                     username: { type: 'string' },
                     phone: { type: 'string' },
+                    phoneVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
                     name: { type: 'string' },
                     gender: { type: 'string' },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },

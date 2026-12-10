@@ -87,6 +87,15 @@ const deleteAccountSchema = Joi.object({
     confirm: Joi.boolean().optional(),
 }).unknown(false)
 
+const changeEmailSchema = Joi.object({
+    email: Joi.string().email().lowercase().required(),
+    password: Joi.string().min(4).required(),
+})
+
+const confirmEmailChangeSchema = Joi.object({
+    token: Joi.string().trim().min(16).required(),
+})
+
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
     neighborhood: Joi.string().trim().allow('').optional(),
@@ -161,6 +170,8 @@ module.exports = {
     surveySchema,
     changePasswordSchema,
     deleteAccountSchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,
