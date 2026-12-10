@@ -146,7 +146,10 @@ async function buildChatsPayload(currUserId, messageLimit) {
         )
         const user = await User.findOne({ _id: visibleMatches[i] })
         const name = user?.name
-        const userImageArray = await Image.find({ owner: visibleMatches[i] })
+        const userImageArray = await Image.find({ owner: visibleMatches[i] }).sort({
+            order: 1,
+            _id: 1,
+        })
         const pfp = userImageArray[0]?.image
 
         messages[visibleMatches[i]] = { name, id, pfp, sortedMessages, hasMore }

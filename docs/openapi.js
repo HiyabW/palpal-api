@@ -198,6 +198,126 @@ const spec = {
                 },
             },
         },
+        '/auth/changePassword': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Change password (profile settings)',
+                description:
+                    'Requires the current password. Rate limited like other auth writes. Profile preference updates continue to use `POST /auth/survey`; photo add/delete use `/images/*`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangePasswordRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Password updated.' }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Current password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/deleteAccount': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Delete account and purge related data',
+                description: [
+                    'Hard-deletes the authenticated user and cascades profile images (S3 + DB),',
+                    'matches, chats, conversations, listings they created, listing membership,',
+                    'blocks, and reports. Clears auth cookies on success.',
+                    'Optional `password` re-confirms ownership when the settings UI sends it.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/DeleteAccountRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Account deleted.' }
+                    ),
+                    401: errorResponse('Password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/changeEmail': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Request account email change',
+                description: [
+                    'Requires the current password. Stores a pending email and confirmation token.',
+                    'When SMTP is not configured (or `EMAIL_VERIFY_MOCK=1` / `NODE_ENV=test`), the response includes `confirmToken` for local confirmation.',
+                    'Call `POST /auth/confirmEmailChange` to apply the new email. JWT identity remains the user id.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangeEmailRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ChangeEmailResponse' },
+                        {
+                            ok: true,
+                            pendingEmail: 'new@example.com',
+                            message: 'Check your inbox to confirm the new email.',
+                            mock: true,
+                            confirmToken: 'hex-token',
+                        }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Password is incorrect'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/confirmEmailChange': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Confirm pending email change',
+                description:
+                    'Applies `pendingEmail` when the confirmation token is valid and unexpired. Auth cookies are refreshed when present.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ConfirmEmailChangeRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ConfirmEmailChangeResponse' },
+                        { ok: true, email: 'new@example.com', message: 'Email updated.' }
+                    ),
+                    400: errorResponse('Invalid or expired email change token'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+
         '/auth/verifyIdentity': {
             post: {
                 tags: ['Auth'],
@@ -465,6 +585,31 @@ const spec = {
                 },
             },
         },
+        '/images/reorder': {
+            post: {
+                tags: ['Images'],
+                summary: 'Reorder profile photos',
+                description: [
+                    'Persists display order without deleting S3 objects.',
+                    'Send either `imageIds` or `images` (URLs) containing every owned photo exactly once.',
+                    '`POST /feed/getUser`, feed image maps, and chat `pfp` (first image) respect `order`.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ReorderImagesRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ReorderImagesResponse' }),
+                    400: errorResponse('Must include every owned image exactly once'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
         '/images/deleteImages': {
             post: {
                 tags: ['Images'],
@@ -614,6 +759,68 @@ const spec = {
                 type: 'object',
                 properties: { ok: { type: 'boolean', example: true } },
             },
+            MessageOkResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                },
+            },
+            ChangePasswordRequest: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword'],
+                properties: {
+                    currentPassword: { type: 'string', minLength: 4 },
+                    newPassword: { type: 'string', minLength: 4 },
+                },
+            },
+            DeleteAccountRequest: {
+                type: 'object',
+                properties: {
+                    password: {
+                        type: 'string',
+                        minLength: 4,
+                        description: 'Optional re-confirmation of the current password',
+                    },
+                    confirm: { type: 'boolean' },
+                },
+            },
+            ChangeEmailRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                },
+            },
+            ChangeEmailResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    pendingEmail: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                    mock: { type: 'boolean' },
+                    confirmToken: {
+                        type: 'string',
+                        description: 'Only returned in mock/test when SMTP is not configured',
+                    },
+                },
+            },
+            ConfirmEmailChangeRequest: {
+                type: 'object',
+                required: ['token'],
+                properties: {
+                    token: { type: 'string', minLength: 16 },
+                },
+            },
+            ConfirmEmailChangeResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    email: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                },
+            },
             SuccessResponse: {
                 type: 'object',
                 properties: { success: { type: 'boolean', example: true } },
@@ -660,8 +867,15 @@ const spec = {
                 properties: {
                     id: objectId,
                     email: { type: 'string', format: 'email' },
+                    pendingEmail: {
+                        type: 'string',
+                        format: 'email',
+                        nullable: true,
+                        description: 'Set while an email change confirmation is outstanding',
+                    },
                     username: { type: 'string' },
                     phone: { type: 'string' },
+                    phoneVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
                     name: { type: 'string' },
                     gender: { type: 'string' },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
@@ -690,6 +904,7 @@ const spec = {
                     },
                 },
             },
+
             VerifyIdentityRequest: {
                 type: 'object',
                 required: ['success'],
@@ -871,6 +1086,36 @@ const spec = {
                     _id: objectId,
                     owner: objectId,
                     image: { type: 'string', format: 'uri' },
+                    order: {
+                        type: 'integer',
+                        minimum: 0,
+                        description: 'Display order; 0 is primary / chat pfp',
+                    },
+                },
+            },
+            ReorderImagesRequest: {
+                type: 'object',
+                properties: {
+                    imageIds: {
+                        type: 'array',
+                        minItems: 1,
+                        items: objectId,
+                    },
+                    images: {
+                        type: 'array',
+                        minItems: 1,
+                        items: { type: 'string', format: 'uri' },
+                    },
+                },
+            },
+            ReorderImagesResponse: {
+                type: 'object',
+                properties: {
+                    success: { type: 'boolean' },
+                    images: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Image' },
+                    },
                 },
             },
             GetUserResponse: {

@@ -70,6 +70,33 @@ const surveySchema = Joi.object({
     joinedAt: Joi.date().optional(),
 }).min(1)
 
+const changePasswordSchema = Joi.object({
+    currentPassword: Joi.string().min(4).required(),
+    newPassword: Joi.string().min(4).required(),
+}).custom((value, helpers) => {
+    if (value.currentPassword === value.newPassword) {
+        return helpers.error('any.invalid')
+    }
+    return value
+}).messages({
+    'any.invalid': 'New password must be different from the current password',
+})
+
+const deleteAccountSchema = Joi.object({
+    password: Joi.string().min(4).optional(),
+    confirm: Joi.boolean().optional(),
+}).unknown(false)
+
+const changeEmailSchema = Joi.object({
+    email: Joi.string().email().lowercase().required(),
+    password: Joi.string().min(4).required(),
+})
+
+const confirmEmailChangeSchema = Joi.object({
+    token: Joi.string().trim().min(16).required(),
+})
+
+
 const verifyIdentitySchema = Joi.object({
     // Client-side FaceID (face-api.js) reports success; server only flips status after this call.
     success: Joi.boolean().valid(true).required(),
@@ -141,6 +168,16 @@ const blockSchema = Joi.object({
 
 const unblockSchema = blockSchema
 
+const reorderImagesSchema = Joi.object({
+    imageIds: Joi.array().items(objectIdString).min(1).optional(),
+    images: Joi.array().items(Joi.string().uri()).min(1).optional(),
+})
+    .xor('imageIds', 'images')
+    .messages({
+        'object.missing': 'Provide ordered imageIds or images URLs',
+        'object.xor': 'Provide either imageIds or images, not both',
+    })
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -149,6 +186,11 @@ module.exports = {
     phoneVerifyCodeSchema,
     surveySchema,
     verifyIdentitySchema,
+    changePasswordSchema,
+    deleteAccountSchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
+    reorderImagesSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,
