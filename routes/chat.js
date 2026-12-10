@@ -4,6 +4,8 @@ const Chat = require('../models/chatModels')
 const User = require('../models/userModels')
 const Match = require('../models/matchModels')
 const Image = require('../models/imageModels')
+const ChatReadState = require('../models/chatReadStateModels')
+const createError = require('http-errors')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
 
@@ -40,6 +42,12 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
 
     console.log(yourMatchesSimplified, matchedWithYouSimplified)
 
+    const readStates = await ChatReadState.find({ userId: currUserId })
+    const lastReadByPartner = {}
+    for (const state of readStates) {
+        lastReadByPartner[state.partnerId.toString()] = state.lastReadAt
+    }
+
     let Messages = {}
     for (let i = 0; i < mutualMatches.length; ++i) {
         // find all messages between currUser and user, regardless of who specificlaly is the sender/recipient
@@ -51,7 +59,16 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
         const userImageArray = await Image.find({ owner: mutualMatches[i] })
         const Pfp = userImageArray[0].image
 
-        Messages[mutualMatches[i]] = { name, id, Pfp, SortedMessages }
+        const lastReadAt = lastReadByPartner[id.toString()]
+        const unreadCount = SortedMessages.filter(m =>
+            m.to && m.from &&
+            m.to.equals(currUserId) &&
+            m.from.equals(id) &&
+            (!lastReadAt || (m.date && m.date > lastReadAt))
+        ).length
+        const hasUnread = unreadCount > 0
+
+        Messages[mutualMatches[i]] = { name, id, Pfp, SortedMessages, hasUnread, unreadCount }
     }
 
     res.setHeader("Access-Control-Allow-Origin", '*')
@@ -68,6 +85,25 @@ router.post('/sendMessage', asyncHandler(async (req, res, next) => {
     res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
     res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
     res.send(savedChat)
+}))
+
+router.post('/markRead', asyncHandler(async (req, res, next) => {
+    const { partnerId } = req.body || {}
+    if (typeof partnerId !== 'string' || !ObjectId.isValid(partnerId) || partnerId.length !== 24) {
+        throw createError.BadRequest('partnerId must be a valid user id')
+    }
+
+    const lastReadAt = new Date()
+    await ChatReadState.findOneAndUpdate(
+        { userId: ObjectId.createFromHexString(req.user._id), partnerId: ObjectId.createFromHexString(partnerId) },
+        { $set: { lastReadAt } },
+        { upsert: true, new: true }
+    )
+
+    res.setHeader("Access-Control-Allow-Origin", '*')
+    res.setHeader("Access-Control-Allow-Methods", 'GET, POST')
+    res.setHeader("Access-Control-Allow-Headers", 'Content-Type,Authorization,timeout')
+    res.send({ partnerId, lastReadAt, hasUnread: false, unreadCount: 0 })
 }))
 
 module.exports = router;
