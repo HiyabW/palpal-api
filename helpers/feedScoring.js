@@ -234,7 +234,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
                 let: { ownerId: '$_id' },
                 pipeline: [
                     { $match: { $expr: { $eq: ['$owner', '$$ownerId'] } } },
-                    { $sort: { position: 1, _id: 1 } },
+                    { $sort: { order: 1, _id: 1 } },
                 ],
                 as: 'userImages',
             },
@@ -293,7 +293,12 @@ function formatFeedResponse(candidates) {
         const { score, userImages, ...user } = candidate
         compatibleUsers[user.email] = user
         scoring.push([user.email, score])
-        images[user.email] = userImages
+        images[user.email] = (userImages || []).slice().sort((a, b) => {
+            const orderA = Number.isFinite(a?.order) ? a.order : Number.MAX_SAFE_INTEGER
+            const orderB = Number.isFinite(b?.order) ? b.order : Number.MAX_SAFE_INTEGER
+            if (orderA !== orderB) return orderA - orderB
+            return String(a?._id || '').localeCompare(String(b?._id || ''))
+        })
     }
 
     return { compatibleUsers, scoring, images }

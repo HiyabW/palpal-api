@@ -124,6 +124,23 @@ Content-Type: application/json
     "password": "heyab-new"
 }
 
+### Change email request (KAN-63) — mock returns confirmToken
+POST http://localhost:3007/auth/changeEmail
+Content-Type: application/json
+
+{
+    "email": "new-heyab@example.com",
+    "password": "heyab"
+}
+
+### Confirm email change (KAN-63)
+POST http://localhost:3007/auth/confirmEmailChange
+Content-Type: application/json
+
+{
+    "token": "paste-confirmToken-from-changeEmail-response"
+}
+
 ### User Compatibility
 POST http://localhost:3007/feed/
 Content-Type: application/json
@@ -331,3 +348,20 @@ Content-Type: application/json
 {
     "blockedUserId": "USER_ID_HERE"
 }
+### Reorder profile images (KAN-69)
+POST http://localhost:3007/images/reorder
+Content-Type: application/json
+
+{
+    "imageIds": ["IMAGE_ID_1", "IMAGE_ID_2", "IMAGE_ID_3"]
+}
+
+### Complete FaceID / identity verification (KAN-62)
+POST http://localhost:3007/auth/verifyIdentity
+Content-Type: application/json
+
+{
+    "success": true,
+    "source": "settings"
+}
+

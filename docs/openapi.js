@@ -180,7 +180,7 @@ const spec = {
                     'Accepts the same profile fields as `POST /auth/survey`, plus optional `images`.',
                     'When `images` is omitted, photos are left unchanged.',
                     'When `images` is `[]`, every tracked profile image is deleted from Mongo and S3.',
-                    'When `images` is a non-empty array, it is the exact desired set (order = `position`); URLs must already be uploaded via `/images/presignUpload` and owned by the caller.',
+                    'When `images` is a non-empty array, it is the exact desired set (array order becomes `order`); URLs must already be uploaded via `/images/presignUpload` and owned by the caller.',
                     'Incremental `/images/addImages` and `/images/deleteImage` remain available.',
                 ].join(' '),
                 security: bearerOrCookie,
@@ -283,6 +283,103 @@ const spec = {
                     ),
                     401: errorResponse('Password is incorrect'),
                     404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/changeEmail': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Request account email change',
+                description: [
+                    'Requires the current password. Stores a pending email and confirmation token.',
+                    'When SMTP is not configured (or `EMAIL_VERIFY_MOCK=1` / `NODE_ENV=test`), the response includes `confirmToken` for local confirmation.',
+                    'Call `POST /auth/confirmEmailChange` to apply the new email. JWT identity remains the user id.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangeEmailRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ChangeEmailResponse' },
+                        {
+                            ok: true,
+                            pendingEmail: 'new@example.com',
+                            message: 'Check your inbox to confirm the new email.',
+                            mock: true,
+                            confirmToken: 'hex-token',
+                        }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Password is incorrect'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/confirmEmailChange': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Confirm pending email change',
+                description:
+                    'Applies `pendingEmail` when the confirmation token is valid and unexpired. Auth cookies are refreshed when present.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ConfirmEmailChangeRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ConfirmEmailChangeResponse' },
+                        { ok: true, email: 'new@example.com', message: 'Email updated.' }
+                    ),
+                    400: errorResponse('Invalid or expired email change token'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+
+        '/auth/verifyIdentity': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Complete FaceID / identity verification',
+                description: [
+                    'Called after the client-side FaceID check succeeds (survey or profile settings).',
+                    'Sets `isVerified=true` and `identityVerifiedAt`. Status is also returned on `GET /auth/me`',
+                    'and on `POST /feed/getUser` for the blue-! settings badge.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/VerifyIdentityRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/VerifyIdentityResponse' },
+                        {
+                            ok: true,
+                            isVerified: true,
+                            verificationStatus: 'complete',
+                            message: 'Identity verified.',
+                        }
+                    ),
+                    400: errorResponse('success must be true'),
+                    401: errorResponse('Missing or invalid access token'),
                     429: errorResponse('Too many attempts'),
                 },
             },
@@ -520,6 +617,31 @@ const spec = {
                 },
             },
         },
+        '/images/reorder': {
+            post: {
+                tags: ['Images'],
+                summary: 'Reorder profile photos',
+                description: [
+                    'Persists display order without deleting S3 objects.',
+                    'Send either `imageIds` or `images` (URLs) containing every owned photo exactly once.',
+                    '`POST /feed/getUser`, feed image maps, and chat `pfp` (first image) respect `order`.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ReorderImagesRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ReorderImagesResponse' }),
+                    400: errorResponse('Must include every owned image exactly once'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
         '/images/deleteImages': {
             post: {
                 tags: ['Images'],
@@ -695,6 +817,42 @@ const spec = {
                     confirm: { type: 'boolean' },
                 },
             },
+            ChangeEmailRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                },
+            },
+            ChangeEmailResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    pendingEmail: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                    mock: { type: 'boolean' },
+                    confirmToken: {
+                        type: 'string',
+                        description: 'Only returned in mock/test when SMTP is not configured',
+                    },
+                },
+            },
+            ConfirmEmailChangeRequest: {
+                type: 'object',
+                required: ['token'],
+                properties: {
+                    token: { type: 'string', minLength: 16 },
+                },
+            },
+            ConfirmEmailChangeResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    email: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                },
+            },
             SuccessResponse: {
                 type: 'object',
                 properties: { success: { type: 'boolean', example: true } },
@@ -741,14 +899,34 @@ const spec = {
                 properties: {
                     id: objectId,
                     email: { type: 'string', format: 'email' },
+                    pendingEmail: {
+                        type: 'string',
+                        format: 'email',
+                        nullable: true,
+                        description: 'Set while an email change confirmation is outstanding',
+                    },
                     username: { type: 'string' },
                     phone: { type: 'string' },
+                    phoneVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
                     name: { type: 'string' },
                     gender: { type: 'string' },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
-                    isVerified: { type: 'boolean' },
+                    isVerified: {
+                        type: 'boolean',
+                        description: 'True after FaceID / identity verification completes',
+                    },
+                    identityVerifiedAt: {
+                        type: 'string',
+                        format: 'date-time',
+                        nullable: true,
+                    },
+                    verificationStatus: {
+                        type: 'string',
+                        enum: ['incomplete', 'complete'],
+                        description: 'Convenience field for the settings blue-! badge',
+                    },
                     instagram: { type: 'string', example: 'https://instagram.com/demo.padpal' },
                     twitter: { type: 'string', example: 'https://x.com/demo_padpal' },
                     tiktok: { type: 'string', example: 'https://www.tiktok.com/@demo.padpal' },
@@ -756,6 +934,34 @@ const spec = {
                         type: 'array',
                         items: { $ref: '#/components/schemas/PromptAnswer' },
                     },
+                },
+            },
+
+            VerifyIdentityRequest: {
+                type: 'object',
+                required: ['success'],
+                properties: {
+                    success: {
+                        type: 'boolean',
+                        enum: [true],
+                        description: 'Must be true after client FaceID match succeeds',
+                    },
+                    source: {
+                        type: 'string',
+                        enum: ['settings', 'survey', 'faceid'],
+                        default: 'settings',
+                    },
+                },
+            },
+            VerifyIdentityResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    isVerified: { type: 'boolean' },
+                    identityVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
+                    verificationStatus: { type: 'string', enum: ['incomplete', 'complete'] },
+                    source: { type: 'string' },
+                    message: { type: 'string' },
                 },
             },
             MeResponse: {
@@ -897,7 +1103,7 @@ const spec = {
                 type: 'object',
                 properties: {
                     image: { type: 'string', format: 'uri' },
-                    position: { type: 'integer', nullable: true, description: '0-based display order; first image is the PFP' },
+                    order: { type: 'integer', minimum: 0, description: '0-based display order; first image is the PFP' },
                 },
             },
             ProfilePatchResponse: {
@@ -947,10 +1153,35 @@ const spec = {
                     _id: objectId,
                     owner: objectId,
                     image: { type: 'string', format: 'uri' },
-                    position: {
+                    order: {
                         type: 'integer',
-                        nullable: true,
-                        description: '0-based display order when set by PATCH /auth/profile or /images/addImages',
+                        minimum: 0,
+                        description: 'Display order; 0 is primary / chat pfp. Set by PATCH /auth/profile desired-set, /images/addImages, or /images/reorder.',
+                    },
+                },
+            },
+            ReorderImagesRequest: {
+                type: 'object',
+                properties: {
+                    imageIds: {
+                        type: 'array',
+                        minItems: 1,
+                        items: objectId,
+                    },
+                    images: {
+                        type: 'array',
+                        minItems: 1,
+                        items: { type: 'string', format: 'uri' },
+                    },
+                },
+            },
+            ReorderImagesResponse: {
+                type: 'object',
+                properties: {
+                    success: { type: 'boolean' },
+                    images: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Image' },
                     },
                 },
             },

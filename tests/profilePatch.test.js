@@ -42,7 +42,7 @@ describe('PATCH /auth/profile', () => {
     test('updates text and socials without touching images when images omitted', async () => {
         const user = await registerAndLogin(app)
         const existingUrl = photoUrlFor(user.id)
-        await Image.create({ owner: user.id, image: existingUrl, position: 0 })
+        await Image.create({ owner: user.id, image: existingUrl, order: 0 })
 
         const res = await request(app)
             .patch('/auth/profile')
@@ -73,8 +73,8 @@ describe('PATCH /auth/profile', () => {
         const added = photoUrl(user.id, 'added.jpg')
 
         await Image.create([
-            { owner: user.id, image: remove, position: 0 },
-            { owner: user.id, image: keep, position: 1 },
+            { owner: user.id, image: remove, order: 0 },
+            { owner: user.id, image: keep, order: 1 },
         ])
 
         const res = await request(app)
@@ -84,11 +84,11 @@ describe('PATCH /auth/profile', () => {
             .expect(200)
 
         expect(res.body.images.map((img) => img.image)).toEqual([added, keep])
-        expect(res.body.images.map((img) => img.position)).toEqual([0, 1])
+        expect(res.body.images.map((img) => img.order)).toEqual([0, 1])
         expect(deleteObject).toHaveBeenCalledTimes(1)
         expect(deleteObject).toHaveBeenCalledWith(`profiles/${user.id}/remove.jpg`)
 
-        const docs = await Image.find({ owner: user.id }).sort({ position: 1 })
+        const docs = await Image.find({ owner: user.id }).sort({ order: 1 })
         expect(docs.map((doc) => doc.image)).toEqual([added, keep])
     })
 
@@ -97,8 +97,8 @@ describe('PATCH /auth/profile', () => {
         const one = photoUrl(user.id, 'one.jpg')
         const two = photoUrl(user.id, 'two.jpg')
         await Image.create([
-            { owner: user.id, image: one, position: 0 },
-            { owner: user.id, image: two, position: 1 },
+            { owner: user.id, image: one, order: 0 },
+            { owner: user.id, image: two, order: 1 },
         ])
 
         const res = await request(app)
@@ -151,7 +151,7 @@ describe('PATCH /auth/profile', () => {
     test('survey still updates via shared helper without image side effects', async () => {
         const user = await registerAndLogin(app)
         const existingUrl = photoUrlFor(user.id)
-        await Image.create({ owner: user.id, image: existingUrl, position: 0 })
+        await Image.create({ owner: user.id, image: existingUrl, order: 0 })
 
         await request(app)
             .post('/auth/survey')

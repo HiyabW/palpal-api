@@ -1,5 +1,6 @@
 const createError = require('http-errors')
 const Image = require('../models/imageModels')
+const { findOwnerImagesSorted } = require('./imageOrder')
 const {
     deleteObject,
     extractKeyFromUrl,
@@ -7,21 +8,16 @@ const {
     isOwnedImageKey,
 } = require('./storage')
 
-function imageSort() {
-    return { position: 1, _id: 1 }
-}
-
 /**
- * Load profile images for a user in display order.
- * Legacy docs without position sort by _id ascending.
+ * Load profile images for a user in display order (`order`, then `_id`).
  */
 async function listProfileImages(userId) {
-    return Image.find({ owner: userId }).sort(imageSort())
+    return findOwnerImagesSorted(userId)
 }
 
 /**
- * Sync the user's profile images to exactly the desired URL list (order = position).
- * Omitting this function call leaves images unchanged; callers pass `[]` to clear all.
+ * Sync the user's profile images to exactly the desired URL list (order = display order).
+ * Callers pass `[]` to clear all tracked images.
  *
  * @param {string|import('mongoose').Types.ObjectId} userId
  * @param {string[]} desiredUrls
@@ -45,8 +41,7 @@ async function syncProfileImages(userId, desiredUrls) {
 
         const key = extractKeyFromUrl(imageUrl)
         if (!key || !isOwnedImageKey(userId, key)) {
-            const error = createError.Forbidden('You can only use your own profile images')
-            throw error
+            throw createError.Forbidden('You can only use your own profile images')
         }
 
         if (seen.has(imageUrl)) {
@@ -80,20 +75,20 @@ async function syncProfileImages(userId, desiredUrls) {
         existingByUrl.delete(doc.image)
     }
 
-    for (let position = 0; position < normalized.length; position += 1) {
-        const imageUrl = normalized[position]
+    for (let order = 0; order < normalized.length; order += 1) {
+        const imageUrl = normalized[order]
         const existingDoc = existingByUrl.get(imageUrl)
 
         if (existingDoc) {
-            if (existingDoc.position !== position) {
-                existingDoc.position = position
+            if (existingDoc.order !== order) {
+                existingDoc.order = order
                 await existingDoc.save()
             }
         } else {
             const created = await Image.create({
                 owner: userId,
                 image: imageUrl,
-                position,
+                order,
             })
             existingByUrl.set(imageUrl, created)
         }
@@ -103,7 +98,6 @@ async function syncProfileImages(userId, desiredUrls) {
 }
 
 module.exports = {
-    imageSort,
     listProfileImages,
     syncProfileImages,
 }

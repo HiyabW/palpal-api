@@ -91,6 +91,22 @@ const deleteAccountSchema = Joi.object({
     confirm: Joi.boolean().optional(),
 }).unknown(false)
 
+const changeEmailSchema = Joi.object({
+    email: Joi.string().email().lowercase().required(),
+    password: Joi.string().min(4).required(),
+})
+
+const confirmEmailChangeSchema = Joi.object({
+    token: Joi.string().trim().min(16).required(),
+})
+
+
+const verifyIdentitySchema = Joi.object({
+    // Client-side FaceID (face-api.js) reports success; server only flips status after this call.
+    success: Joi.boolean().valid(true).required(),
+    source: Joi.string().valid('settings', 'survey', 'faceid').default('settings'),
+}).unknown(false)
+
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
     neighborhood: Joi.string().trim().allow('').optional(),
@@ -156,6 +172,16 @@ const blockSchema = Joi.object({
 
 const unblockSchema = blockSchema
 
+const reorderImagesSchema = Joi.object({
+    imageIds: Joi.array().items(objectIdString).min(1).optional(),
+    images: Joi.array().items(Joi.string().uri()).min(1).optional(),
+})
+    .xor('imageIds', 'images')
+    .messages({
+        'object.missing': 'Provide ordered imageIds or images URLs',
+        'object.xor': 'Provide either imageIds or images, not both',
+    })
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -164,8 +190,12 @@ module.exports = {
     phoneVerifyCodeSchema,
     surveySchema,
     profilePatchSchema,
+    verifyIdentitySchema,
     changePasswordSchema,
     deleteAccountSchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
+    reorderImagesSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,

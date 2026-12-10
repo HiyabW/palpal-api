@@ -1,15 +1,21 @@
 const express = require('express');
 const router = express.Router();
+const createError = require('http-errors')
 var Image = require('../models/imageModels');
 var User = require('../models/userModels')
 const asyncHandler = require('../helpers/asyncHandler')
+const validate = require('../helpers/validate')
+const { reorderImagesSchema } = require('../helpers/validationSchema')
+const {
+    findOwnerImagesSorted,
+    nextImageOrder,
+} = require('../helpers/imageOrder')
 const {
     createPresignedUpload,
     deleteObject,
     extractKeyFromUrl,
     isAllowedImageUrl,
     isOwnedImageKey,
-    validateContentType,
 } = require('../helpers/storage')
 
 
@@ -39,11 +45,7 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
         throw error
     }
 
-    const existing = await Image.find({ owner: req.user._id }).select('position')
-    let nextPosition = existing.reduce((max, doc) => {
-        const value = typeof doc.position === 'number' ? doc.position : -1
-        return Math.max(max, value)
-    }, -1) + 1
+    let order = await nextImageOrder(req.user._id)
 
     for (let i = 0; i < images.length; ++i) {
         const imageUrl = images[i]
@@ -60,17 +62,67 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
             throw error
         }
 
-        const image = new Image({
-            owner: req.user._id,
-            image: imageUrl,
-            position: nextPosition,
-        })
+        const image = new Image({ owner: req.user._id, image: imageUrl, order })
         await image.save()
-        nextPosition += 1
+        order += 1
     }
 
     res.send({ success: true })
 }));
+
+router.post(
+    '/reorder',
+    validate(reorderImagesSchema),
+    asyncHandler(async (req, res) => {
+        const ownerId = req.user._id
+        const existing = await findOwnerImagesSorted(ownerId)
+
+        if (!existing.length) {
+            throw createError.BadRequest('No profile images to reorder')
+        }
+
+        let orderedDocs
+        if (req.body.imageIds) {
+            const byId = new Map(existing.map((doc) => [String(doc._id), doc]))
+            if (req.body.imageIds.length !== existing.length) {
+                throw createError.BadRequest('imageIds must include every owned image exactly once')
+            }
+            const seen = new Set()
+            orderedDocs = []
+            for (const id of req.body.imageIds) {
+                const key = String(id)
+                if (seen.has(key) || !byId.has(key)) {
+                    throw createError.BadRequest('imageIds must include every owned image exactly once')
+                }
+                seen.add(key)
+                orderedDocs.push(byId.get(key))
+            }
+        } else {
+            const byUrl = new Map(existing.map((doc) => [doc.image, doc]))
+            if (req.body.images.length !== existing.length) {
+                throw createError.BadRequest('images must include every owned image URL exactly once')
+            }
+            const seen = new Set()
+            orderedDocs = []
+            for (const url of req.body.images) {
+                if (seen.has(url) || !byUrl.has(url)) {
+                    throw createError.BadRequest('images must include every owned image URL exactly once')
+                }
+                seen.add(url)
+                orderedDocs.push(byUrl.get(url))
+            }
+        }
+
+        await Promise.all(
+            orderedDocs.map((doc, index) =>
+                Image.updateOne({ _id: doc._id, owner: ownerId }, { $set: { order: index } })
+            )
+        )
+
+        const images = await findOwnerImagesSorted(ownerId)
+        res.send({ success: true, images })
+    })
+)
 
 router.post('/deleteImage', asyncHandler(async (req, res, next) => {
     const { imageUrl } = req.body
