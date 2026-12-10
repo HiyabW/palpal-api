@@ -70,6 +70,10 @@ const surveySchema = Joi.object({
     joinedAt: Joi.date().optional(),
 }).min(1)
 
+const profilePatchSchema = surveySchema.keys({
+    images: Joi.array().items(Joi.string()).optional(),
+})
+
 const changePasswordSchema = Joi.object({
     currentPassword: Joi.string().min(4).required(),
     newPassword: Joi.string().min(4).required(),
@@ -185,6 +189,7 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    profilePatchSchema,
     verifyIdentitySchema,
     changePasswordSchema,
     deleteAccountSchema,

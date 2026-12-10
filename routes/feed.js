@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
 const User = require('../models/userModels')
-const Image = require('../models/imageModels');
 const asyncHandler = require('../helpers/asyncHandler')
 const { buildFeedPipeline, formatFeedResponse } = require('../helpers/feedScoring')
 const { getCachedFeed, setCachedFeed } = require('../helpers/redis')
@@ -10,6 +9,7 @@ const {
     areUsersBlocked,
     getBlockedUserObjectIds,
 } = require('../helpers/moderation')
+const { listProfileImages } = require('../helpers/syncProfileImages')
 
 router.post('/getUser', asyncHandler(async (req, res, next) => {
     const lookupId = req.body.id || req.user._id
@@ -23,9 +23,7 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
 
     const user = await User.findOne({ _id: lookupId }).select('-password')
     if (!user) throw createError.NotFound('User not found')
-    let images = {}
-    const currUserImages = await Image.find({ owner: user._id }).sort({ order: 1, _id: 1 })
-    images = [...currUserImages]
+    const images = await listProfileImages(user._id)
 
     res.send({ user, images })
 }))
