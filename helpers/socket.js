@@ -98,4 +98,16 @@ function getIO() {
     return io
 }
 
-module.exports = { initSocket, getIO, conversationRoom }
+function emitToUser(userId, event, payload) {
+    if (!io) return false
+    io.to(String(userId)).emit(event, payload)
+    return true
+}
+
+function emitToRoom(room, event, payload) {
+    if (!io) return false
+    io.to(room).emit(event, payload)
+    return true
+}
+
+module.exports = { initSocket, getIO, conversationRoom, emitToUser, emitToRoom }

@@ -81,7 +81,11 @@ app.use((err, req, res, next) => {
 })
 
 const server = http.createServer(app)
-initSocket(server, corsOptions)
+
+// Socket.io needs a long-lived Node process. Skip on Vercel serverless.
+if (!process.env.VERCEL) {
+    initSocket(server, corsOptions)
+}
 
 if (require.main === module) {
     const PORT = process.env.PORT || 3007

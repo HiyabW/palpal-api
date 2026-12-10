@@ -12,7 +12,7 @@ const {
 } = require('./feedScoring')
 const { buildBadgeTraits, buildHouseholdBadgeTraits } = require('./badgeTraits')
 const { isListingMember } = require('./listing')
-const { getIO } = require('./socket')
+const { emitToUser, emitToRoom, conversationRoom } = require('./socket')
 
 function canActAsLiveTenant(listing, userId) {
     if (!listing || listing.status !== 'live') return false
@@ -221,21 +221,16 @@ async function ensureGroupConversationForListingMatch(match, listing) {
 }
 
 async function emitListingMatchCreated(match, conversation) {
-    try {
-        const io = getIO()
-        const payload = {
-            matchId: String(match._id),
-            listingId: String(match.listingId),
-            seekerId: String(match.seekerId),
-            triggeringTenantId: String(match.triggeringTenantId),
-            conversationId: String(conversation._id),
-        }
-        for (const participantId of conversation.participants) {
-            io.to(String(participantId)).emit('listing_match_created', payload)
-            io.to(`conversation:${conversation._id}`).emit('listing_match_created', payload)
-        }
-    } catch (err) {
-        console.error('[socket] failed to emit listing_match_created:', err.message)
+    const payload = {
+        matchId: String(match._id),
+        listingId: String(match.listingId),
+        seekerId: String(match.seekerId),
+        triggeringTenantId: String(match.triggeringTenantId),
+        conversationId: String(conversation._id),
+    }
+    emitToRoom(conversationRoom(conversation._id), 'listing_match_created', payload)
+    for (const participantId of conversation.participants) {
+        emitToUser(participantId, 'listing_match_created', payload)
     }
 }
 
