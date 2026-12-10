@@ -10,7 +10,6 @@ const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
-const swaggerUi = require('swagger-ui-express')
 const openApiSpec = require('./docs/openapi')
 
 const authRoute = require('./routes/auth')
@@ -46,12 +45,37 @@ if (!process.env.VERCEL) {
 app.get('/api-docs.json', (req, res) => {
     res.json(openApiSpec)
 })
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
-    customSiteTitle: 'PadPal API',
-    swaggerOptions: {
-        persistAuthorization: true,
-    },
-}))
+
+// CDN Swagger UI — swagger-ui-express static assets break on Vercel serverless
+// (every /api-docs/* path returns the HTML shell instead of CSS/JS).
+const swaggerUiHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PadPal API</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui.css" />
+  <style>body { margin: 0; background: #fafafa; }</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui-bundle.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui-standalone-preset.js" crossorigin></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      url: '/api-docs.json',
+      dom_id: '#swagger-ui',
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+      layout: 'StandaloneLayout',
+      persistAuthorization: true,
+    });
+  </script>
+</body>
+</html>`
+
+app.get(['/api-docs', '/api-docs/'], (req, res) => {
+    res.type('html').send(swaggerUiHtml)
+})
 
 app.use('/auth', authRoute)
 app.use('/feed', verifyAccessToken, feedRoute)
