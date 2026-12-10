@@ -118,6 +118,18 @@ const spec = {
                 },
             },
         },
+        '/auth/prompt-catalog': {
+            get: {
+                tags: ['Auth'],
+                summary: 'Funny prompt catalog for signup and settings',
+                description:
+                    'Returns ~5 prepicked funny prompts. Exactly one is marked required for signup (`My biggest hear me out...`). Clients may only submit answers whose `prompt`/`id` appear in this catalog.',
+                security: [],
+                responses: {
+                    200: json({ $ref: '#/components/schemas/PromptCatalogResponse' }),
+                },
+            },
+        },
         '/auth/me': {
             get: {
                 tags: ['Auth'],
@@ -137,7 +149,8 @@ const spec = {
                 description: [
                     'Partial update. At least one field is required.',
                     'A leading `@` is stripped from username and the value is stored lowercase.',
-                    '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, and phone are all set.',
+                    '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, phone, and the required signup fun prompt answer are all set.',
+                    '`prompts` must use catalog entries from `GET /auth/prompt-catalog` (max 5).',
                 ].join(' '),
                 security: bearerOrCookie,
                 requestBody: {
@@ -182,6 +195,125 @@ const spec = {
                         { $ref: '#/components/schemas/OkResponse' },
                         { ok: true }
                     ),
+                },
+            },
+        },
+        '/auth/changePassword': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Change password (profile settings)',
+                description:
+                    'Requires the current password. Rate limited like other auth writes. Profile preference updates continue to use `POST /auth/survey`; photo add/delete use `/images/*`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangePasswordRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Password updated.' }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Current password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/deleteAccount': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Delete account and purge related data',
+                description: [
+                    'Hard-deletes the authenticated user and cascades profile images (S3 + DB),',
+                    'matches, chats, conversations, listings they created, listing membership,',
+                    'blocks, and reports. Clears auth cookies on success.',
+                    'Optional `password` re-confirms ownership when the settings UI sends it.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/DeleteAccountRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Account deleted.' }
+                    ),
+                    401: errorResponse('Password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/changeEmail': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Request account email change',
+                description: [
+                    'Requires the current password. Stores a pending email and confirmation token.',
+                    'When SMTP is not configured (or `EMAIL_VERIFY_MOCK=1` / `NODE_ENV=test`), the response includes `confirmToken` for local confirmation.',
+                    'Call `POST /auth/confirmEmailChange` to apply the new email. JWT identity remains the user id.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangeEmailRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ChangeEmailResponse' },
+                        {
+                            ok: true,
+                            pendingEmail: 'new@example.com',
+                            message: 'Check your inbox to confirm the new email.',
+                            mock: true,
+                            confirmToken: 'hex-token',
+                        }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Password is incorrect'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/confirmEmailChange': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Confirm pending email change',
+                description:
+                    'Applies `pendingEmail` when the confirmation token is valid and unexpired. Auth cookies are refreshed when present.',
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ConfirmEmailChangeRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/ConfirmEmailChangeResponse' },
+                        { ok: true, email: 'new@example.com', message: 'Email updated.' }
+                    ),
+                    400: errorResponse('Invalid or expired email change token'),
+                    409: errorResponse('Email is already registered'),
+                    429: errorResponse('Too many attempts'),
                 },
             },
         },
@@ -592,6 +724,68 @@ const spec = {
                 type: 'object',
                 properties: { ok: { type: 'boolean', example: true } },
             },
+            MessageOkResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                },
+            },
+            ChangePasswordRequest: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword'],
+                properties: {
+                    currentPassword: { type: 'string', minLength: 4 },
+                    newPassword: { type: 'string', minLength: 4 },
+                },
+            },
+            DeleteAccountRequest: {
+                type: 'object',
+                properties: {
+                    password: {
+                        type: 'string',
+                        minLength: 4,
+                        description: 'Optional re-confirmation of the current password',
+                    },
+                    confirm: { type: 'boolean' },
+                },
+            },
+            ChangeEmailRequest: {
+                type: 'object',
+                required: ['email', 'password'],
+                properties: {
+                    email: { type: 'string', format: 'email' },
+                    password: { type: 'string', minLength: 4 },
+                },
+            },
+            ChangeEmailResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    pendingEmail: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                    mock: { type: 'boolean' },
+                    confirmToken: {
+                        type: 'string',
+                        description: 'Only returned in mock/test when SMTP is not configured',
+                    },
+                },
+            },
+            ConfirmEmailChangeRequest: {
+                type: 'object',
+                required: ['token'],
+                properties: {
+                    token: { type: 'string', minLength: 16 },
+                },
+            },
+            ConfirmEmailChangeResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    email: { type: 'string', format: 'email' },
+                    message: { type: 'string' },
+                },
+            },
             SuccessResponse: {
                 type: 'object',
                 properties: { success: { type: 'boolean', example: true } },
@@ -638,19 +832,67 @@ const spec = {
                 properties: {
                     id: objectId,
                     email: { type: 'string', format: 'email' },
+                    pendingEmail: {
+                        type: 'string',
+                        format: 'email',
+                        nullable: true,
+                        description: 'Set while an email change confirmation is outstanding',
+                    },
                     username: { type: 'string' },
                     phone: { type: 'string' },
+                    phoneVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
                     name: { type: 'string' },
                     gender: { type: 'string' },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
+                    isVerified: { type: 'boolean' },
+                    instagram: { type: 'string', example: 'https://instagram.com/demo.padpal' },
+                    twitter: { type: 'string', example: 'https://x.com/demo_padpal' },
+                    tiktok: { type: 'string', example: 'https://www.tiktok.com/@demo.padpal' },
+                    prompts: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PromptAnswer' },
+                    },
                 },
             },
             MeResponse: {
                 type: 'object',
                 properties: {
                     user: { $ref: '#/components/schemas/MeUser' },
+                },
+            },
+            PromptCatalogEntry: {
+                type: 'object',
+                required: ['id', 'prompt', 'emoji', 'required'],
+                properties: {
+                    id: { type: 'string', example: 'hear-me-out' },
+                    prompt: { type: 'string', example: 'My biggest hear me out...' },
+                    emoji: { type: 'string', example: '🌶️' },
+                    required: { type: 'boolean' },
+                },
+            },
+            PromptAnswer: {
+                type: 'object',
+                required: ['prompt', 'answer'],
+                properties: {
+                    id: { type: 'string', example: 'hear-me-out' },
+                    prompt: { type: 'string', example: 'My biggest hear me out...' },
+                    emoji: { type: 'string', example: '🌶️' },
+                    answer: {
+                        type: 'string',
+                        example: 'peppa pig and i will not be explaining any further ✋.',
+                    },
+                },
+            },
+            PromptCatalogResponse: {
+                type: 'object',
+                properties: {
+                    prompts: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PromptCatalogEntry' },
+                    },
+                    requiredPromptId: { type: 'string', example: 'hear-me-out' },
                 },
             },
             SurveyRequest: {
@@ -689,6 +931,31 @@ const spec = {
                     bio: { type: 'string' },
                     expectedMoveOut: { type: 'string', description: 'Date or date-time string' },
                     hobbies: { type: 'array', items: { type: 'string' } },
+                    instagram: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'Instagram profile URL (empty string clears).',
+                        example: 'https://instagram.com/demo.padpal',
+                    },
+                    twitter: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'X/Twitter profile URL (empty string clears).',
+                        example: 'https://x.com/demo_padpal',
+                    },
+                    tiktok: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'TikTok profile URL (empty string clears).',
+                        example: 'https://www.tiktok.com/@demo.padpal',
+                    },
+                    prompts: {
+                        type: 'array',
+                        maxItems: 5,
+                        items: { $ref: '#/components/schemas/PromptAnswer' },
+                        description:
+                            'Answers must match GET /auth/prompt-catalog. Required signup prompt must be present before isOnboarded can become true.',
+                    },
                 },
             },
             UpdateResult: {

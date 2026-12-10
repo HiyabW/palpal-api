@@ -90,11 +90,40 @@ Content-Type: application/json
 }
 
 ### Logout
-POST http://localhost:3007/auth/logOut
+DELETE http://localhost:3007/auth/logout
+
+### Change password (KAN-61 profile settings)
+POST http://localhost:3007/auth/changePassword
 Content-Type: application/json
 
 {
-    "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3Mjc1MTQyMTgsImV4cCI6MTc1OTA3MTgxOCwiYXVkIjoiNjZmNzg4YWU4YjgxZDcyZDg3MzA2OTJhIiwiaXNzIjoibG9jYWxob3N0OjMwMDAifQ.5rf8prp6vexADWSasyzt7xn88VpxyAt4wD48eUQNzOo"
+    "currentPassword": "heyab",
+    "newPassword": "heyab-new"
+}
+
+### Delete account (KAN-61 profile settings)
+POST http://localhost:3007/auth/deleteAccount
+Content-Type: application/json
+
+{
+    "password": "heyab-new"
+}
+
+### Change email request (KAN-63) — mock returns confirmToken
+POST http://localhost:3007/auth/changeEmail
+Content-Type: application/json
+
+{
+    "email": "new-heyab@example.com",
+    "password": "heyab"
+}
+
+### Confirm email change (KAN-63)
+POST http://localhost:3007/auth/confirmEmailChange
+Content-Type: application/json
+
+{
+    "token": "paste-confirmToken-from-changeEmail-response"
 }
 
 ### User Compatibility

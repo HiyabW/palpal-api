@@ -52,7 +52,49 @@ const surveySchema = Joi.object({
     bio: Joi.string().allow('').optional(),
     expectedMoveOut: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
     hobbies: Joi.array().items(Joi.string()).optional(),
+    instagram: Joi.string().trim().allow('').max(300).optional(),
+    twitter: Joi.string().trim().allow('').max(300).optional(),
+    tiktok: Joi.string().trim().allow('').max(300).optional(),
+    prompts: Joi.array()
+        .items(
+            Joi.object({
+                id: Joi.string().trim().optional(),
+                prompt: Joi.string().trim().min(1).required(),
+                answer: Joi.string().trim().min(1).required(),
+                emoji: Joi.string().trim().allow('').optional(),
+            })
+        )
+        .max(5)
+        .optional(),
+    createdAt: Joi.date().optional(),
+    joinedAt: Joi.date().optional(),
 }).min(1)
+
+const changePasswordSchema = Joi.object({
+    currentPassword: Joi.string().min(4).required(),
+    newPassword: Joi.string().min(4).required(),
+}).custom((value, helpers) => {
+    if (value.currentPassword === value.newPassword) {
+        return helpers.error('any.invalid')
+    }
+    return value
+}).messages({
+    'any.invalid': 'New password must be different from the current password',
+})
+
+const deleteAccountSchema = Joi.object({
+    password: Joi.string().min(4).optional(),
+    confirm: Joi.boolean().optional(),
+}).unknown(false)
+
+const changeEmailSchema = Joi.object({
+    email: Joi.string().email().lowercase().required(),
+    password: Joi.string().min(4).required(),
+})
+
+const confirmEmailChangeSchema = Joi.object({
+    token: Joi.string().trim().min(16).required(),
+})
 
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
@@ -136,6 +178,10 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    changePasswordSchema,
+    deleteAccountSchema,
+    changeEmailSchema,
+    confirmEmailChangeSchema,
     reorderImagesSchema,
     createListingSchema,
     updateListingSchema,
