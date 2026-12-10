@@ -6,7 +6,12 @@
  * Usage:
  *   API_BASE=https://padpal-api.vercel.app node scripts/enrich-feed-profiles.js
  */
-require('dotenv').config()
+try {
+  // Optional local .env; production enrichment uses API_BASE env only.
+  require('dotenv').config()
+} catch {
+  /* dotenv not installed in lean environments */
+}
 
 const API_BASE = (process.env.API_BASE || 'http://localhost:3007').replace(/\/$/, '')
 const SEED_PASSWORD = process.env.SEED_PASSWORD || 'SeedPass123!'
