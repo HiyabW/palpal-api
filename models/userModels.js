@@ -17,6 +17,10 @@ const UserSchema = new Schema({
         type: String,
         required: false
     },
+    phoneVerifiedAt: {
+        type: Date,
+        required: false,
+    },
     username: {
         type: String,
         required: false,
@@ -109,6 +113,7 @@ const UserSchema = new Schema({
     prompts: {
         type: [
             {
+                id: { type: String, required: false },
                 prompt: { type: String, required: true },
                 answer: { type: String, required: true },
                 emoji: { type: String, required: false },

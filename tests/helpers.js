@@ -62,6 +62,10 @@ function authHeader(accessToken) {
     return { Authorization: `Bearer ${accessToken}` }
 }
 
+const { getRequiredSignupPrompt } = require('../helpers/promptCatalog')
+
+const requiredSignupPrompt = getRequiredSignupPrompt()
+
 const slimSurvey = {
     username: 'testuser',
     phone: '5551234567',
@@ -72,6 +76,14 @@ const slimSurvey = {
     budget: [{ min: 1000, max: 2500 }],
     city: ['Los Angeles'],
     roomsMode: 'fill',
+    prompts: [
+        {
+            id: requiredSignupPrompt.id,
+            emoji: requiredSignupPrompt.emoji,
+            prompt: requiredSignupPrompt.prompt,
+            answer: 'peppa pig and i will not be explaining any further ✋.',
+        },
+    ],
 }
 
 module.exports = {
