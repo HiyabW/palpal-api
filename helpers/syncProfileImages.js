@@ -2,7 +2,7 @@ const createError = require('http-errors')
 const Image = require('../models/imageModels')
 const { findOwnerImagesSorted } = require('./imageOrder')
 const {
-    deleteObject,
+    deleteImageByUrl,
     extractKeyFromUrl,
     isAllowedImageUrl,
     isOwnedImageKey,
@@ -58,18 +58,15 @@ async function syncProfileImages(userId, desiredUrls) {
     for (const doc of existing) {
         if (desiredSet.has(doc.image)) continue
 
-        const key = extractKeyFromUrl(doc.image)
-        if (key) {
-            try {
-                await deleteObject(key)
-            } catch (err) {
-                console.error(JSON.stringify({
-                    message: 'Failed to delete profile image from S3',
-                    key,
-                    userId: String(userId),
-                    error: err?.message,
-                }))
-            }
+        try {
+            await deleteImageByUrl(doc.image)
+        } catch (err) {
+            console.error(JSON.stringify({
+                message: 'Failed to delete profile image from storage',
+                imageUrl: doc.image,
+                userId: String(userId),
+                error: err?.message,
+            }))
         }
         await Image.deleteOne({ _id: doc._id })
         existingByUrl.delete(doc.image)

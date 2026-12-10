@@ -180,7 +180,7 @@ const spec = {
                     'Accepts the same profile fields as `POST /auth/survey`, plus optional `images`.',
                     'When `images` is omitted, photos are left unchanged.',
                     'When `images` is `[]`, every tracked profile image is deleted from Mongo and S3.',
-                    'When `images` is a non-empty array, it is the exact desired set (array order becomes `order`); URLs must already be uploaded via `/images/presignUpload` and owned by the caller.',
+                    'When `images` is a non-empty array, it is the exact desired set (array order becomes `order`); URLs must already be uploaded via `/images/upload` (preferred) or `/images/presignUpload` and owned by the caller.',
                     'Incremental `/images/addImages` and `/images/deleteImage` remain available.',
                 ].join(' '),
                 security: bearerOrCookie,
@@ -551,7 +551,7 @@ const spec = {
             post: {
                 tags: ['Images'],
                 summary: 'Presign an S3 upload',
-                description: 'Returns a PUT URL that expires in 300 seconds. The object key is `profiles/{userId}/{uuid}.{ext}`. Upload with the same Content-Type, then save `imageUrl` via `PATCH /auth/profile` (`images` desired-set), `/images/addImages`, or a listing `photos` array.',
+                description: 'Returns a PUT URL that expires in 300 seconds. Prefer `POST /images/upload` for browser clients (avoids S3 CORS). Legacy path: upload with the same Content-Type, then save `imageUrl` via `PATCH /auth/profile` (`images` desired-set), `/images/addImages`, or a listing `photos` array.',
                 security: bearerOrCookie,
                 requestBody: {
                     required: true,
@@ -565,6 +565,41 @@ const spec = {
                     200: json({ $ref: '#/components/schemas/PresignResponse' }),
                     400: errorResponse('Missing or unsupported content type'),
                     401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/images/upload': {
+            post: {
+                tags: ['Images'],
+                summary: 'Upload a profile image (multipart)',
+                description: 'Accepts multipart field `file` (JPEG/PNG/WebP, max 5MB). Stores via Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise S3 PutObject. Returns `imageUrl` to pass into `PATCH /auth/profile` (`images`) or `/images/addImages`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'multipart/form-data': {
+                            schema: {
+                                type: 'object',
+                                required: ['file'],
+                                properties: {
+                                    file: { type: 'string', format: 'binary' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({
+                        type: 'object',
+                        required: ['imageUrl'],
+                        properties: {
+                            imageUrl: { type: 'string', format: 'uri' },
+                            key: { type: 'string' },
+                        },
+                    }),
+                    400: errorResponse('Missing file or unsupported content type'),
+                    401: errorResponse('Missing or invalid access token'),
+                    413: errorResponse('Image must be 5MB or smaller'),
                 },
             },
         },
