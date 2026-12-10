@@ -99,4 +99,9 @@ if (require.main === module) {
     })
 }
 
-module.exports = { app, server }
+// Vercel Express entry expects a default function/server export from app.js.
+// Keep named .app / .server for api/index.js and tests that destructure.
+module.exports = app
+module.exports.app = app
+module.exports.server = server
+
