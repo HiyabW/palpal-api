@@ -4,7 +4,7 @@ const http = require('http')
 const morgan = require('morgan')
 const createError = require('http-errors')
 require('dotenv').config()
-require('./helpers/initMongoDb')
+const { ensureMongo } = require('./helpers/initMongoDb')
 const { verifyAccessToken } = require('./helpers/jwtHelper')
 const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
@@ -23,6 +23,8 @@ const moderationRoute = require('./routes/moderation')
 const { apiLimiter } = require('./helpers/rateLimit')
 
 const app = express()
+// Vercel / reverse proxies set X-Forwarded-For; required by express-rate-limit.
+app.set('trust proxy', 1)
 if (process.env.NODE_ENV !== 'test') {
     app.use(morgan('dev'))
 }
@@ -92,6 +94,8 @@ const swaggerUiHtml = `<!DOCTYPE html>
 app.get(['/api-docs', '/api-docs/'], (req, res) => {
     res.type('html').send(swaggerUiHtml)
 })
+
+app.use(ensureMongo())
 
 app.use('/auth', authRoute)
 app.use('/feed', apiLimiter, verifyAccessToken, feedRoute)
