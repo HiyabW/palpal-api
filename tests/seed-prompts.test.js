@@ -2,6 +2,7 @@ const {
   REQUIRED_SIGNUP_PROMPT,
   seedProfiles,
   buildSeedPrompts,
+  buildSeedSocials,
   seedIsVerified,
 } = require('../scripts/seed-data')
 
@@ -34,5 +35,17 @@ describe('seed prompts + verification', () => {
     expect(seedIsVerified('seed.gina@padpal.dev')).toBe(
       seedIsVerified('seed.gina@padpal.dev')
     )
+  })
+
+  test('every seed profile has Instagram + TikTok links (deterministic)', () => {
+    for (const profile of seedProfiles) {
+      expect(profile.instagram).toMatch(/^https:\/\/instagram\.com\//)
+      expect(profile.tiktok).toMatch(/^https:\/\/www\.tiktok\.com\/@/)
+    }
+    expect(buildSeedSocials('seed.gina@padpal.dev')).toEqual(
+      buildSeedSocials('seed.gina@padpal.dev')
+    )
+    expect(buildSeedSocials('seed.gina@padpal.dev').instagram).toContain('gina')
+    expect(buildSeedSocials('seed.gina@padpal.dev').tiktok).toContain('gina')
   })
 })

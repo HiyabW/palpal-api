@@ -34,11 +34,12 @@ function moveWithinDays(daysFromNow) {
     return date
 }
 
-/** Required fun prompt answered during signup (feed mockup). */
-const REQUIRED_SIGNUP_PROMPT = {
-    emoji: '🌶️',
-    prompt: 'My biggest hear me out...',
-}
+const {
+    PROMPT_CATALOG,
+    getRequiredSignupPrompt,
+} = require('../helpers/promptCatalog')
+
+const REQUIRED_SIGNUP_PROMPT = getRequiredSignupPrompt()
 
 const REQUIRED_SIGNUP_ANSWERS = [
     'peppa pig and i will not be explaining any further ✋.',
@@ -60,35 +61,28 @@ const REQUIRED_SIGNUP_ANSWERS = [
     'hot take: early morning Target runs are a spiritual practice.',
 ]
 
-const OPTIONAL_PROMPTS = [
-    {
-        emoji: '🏠',
-        prompt: 'The vibe I want at home is...',
-        answers: [
-            'quiet mornings, shared playlists, and zero sink drama.',
-            'cozy lamps, clean counters, and weekend farmers markets.',
-            'plants everywhere and a standing invite for tea.',
-        ],
-    },
-    {
-        emoji: '✨',
-        prompt: 'A green flag in a roommate is...',
-        answers: [
-            'someone who texts before having people over.',
-            'they refill what they finish — including coffee.',
-            'they communicate about chores without making it weird.',
-        ],
-    },
-    {
-        emoji: '🍜',
-        prompt: 'I will always share...',
-        answers: [
-            'my leftover takeout and the aux cord.',
-            'good thrift finds and honest apartment reviews.',
-            'my charger, my snacks, and my favorite hike spots.',
-        ],
-    },
-]
+const OPTIONAL_PROMPT_ANSWERS = {
+    'home-vibe': [
+        'quiet mornings, shared playlists, and zero sink drama.',
+        'cozy lamps, clean counters, and weekend farmers markets.',
+        'plants everywhere and a standing invite for tea.',
+    ],
+    'green-flag': [
+        'someone who texts before having people over.',
+        'they refill what they finish — including coffee.',
+        'they communicate about chores without making it weird.',
+    ],
+    'always-share': [
+        'my leftover takeout and the aux cord.',
+        'good thrift finds and honest apartment reviews.',
+        'my charger, my snacks, and my favorite hike spots.',
+    ],
+    'sunday-ritual': [
+        'farmers market haul, then a long walk with headphones.',
+        'pancakes, a messy apartment reset, and one good movie.',
+        'slow coffee and zero plans until noon.',
+    ],
+}
 
 function hashString(value) {
     let hash = 0
@@ -100,20 +94,28 @@ function hashString(value) {
 
 function buildSeedPrompts(email) {
     const hash = hashString(email)
+    const required = getRequiredSignupPrompt()
     const prompts = [
         {
-            ...REQUIRED_SIGNUP_PROMPT,
+            id: required.id,
+            emoji: required.emoji,
+            prompt: required.prompt,
             answer: REQUIRED_SIGNUP_ANSWERS[hash % REQUIRED_SIGNUP_ANSWERS.length],
         },
     ]
 
     // ~half of seed users also get a second optional prompt for feed variety.
     if (hash % 2 === 0) {
-        const optional = OPTIONAL_PROMPTS[hash % OPTIONAL_PROMPTS.length]
+        const optionals = PROMPT_CATALOG.filter((entry) => !entry.required)
+        const optional = optionals[hash % optionals.length]
+        const answers = OPTIONAL_PROMPT_ANSWERS[optional.id] || [
+            'still figuring this one out.',
+        ]
         prompts.push({
+            id: optional.id,
             emoji: optional.emoji,
             prompt: optional.prompt,
-            answer: optional.answers[hash % optional.answers.length],
+            answer: answers[hash % answers.length],
         })
     }
 
@@ -123,6 +125,31 @@ function buildSeedPrompts(email) {
 function seedIsVerified(email) {
     // Deterministic ~50% so re-seeds stay stable across runs.
     return hashString(`verified:${email}`) % 2 === 0
+}
+
+function seedHandleFromEmail(email) {
+    return email
+        .split('@')[0]
+        .replace(/^seed\./, '')
+        .replace(/\./g, '_')
+        .toLowerCase()
+}
+
+/** Deterministic social links for feed mockup icons (every seed user gets IG + TikTok). */
+function buildSeedSocials(email) {
+    const handle = seedHandleFromEmail(email)
+    const hash = hashString(`socials:${email}`)
+    const socials = {
+        instagram: `https://instagram.com/${handle}.padpal`,
+        tiktok: `https://www.tiktok.com/@${handle}.padpal`,
+    }
+
+    // Mix of X presence so not every card shows all three icons.
+    if (hash % 3 !== 0) {
+        socials.twitter = `https://x.com/${handle}_padpal`
+    }
+
+    return socials
 }
 
 const seedProfiles = [
@@ -468,6 +495,7 @@ const seedProfiles = [
     },
 ].map((profile) => ({
     ...profile,
+    ...buildSeedSocials(profile.email),
     prompts: buildSeedPrompts(profile.email),
     isVerified: seedIsVerified(profile.email),
 }))
@@ -492,6 +520,9 @@ async function upsertSeedUser(profile) {
             typeof profile.isVerified === 'boolean'
                 ? profile.isVerified
                 : seedIsVerified(profile.email),
+        ...(profile.instagram || profile.twitter || profile.tiktok
+            ? {}
+            : buildSeedSocials(profile.email)),
     }
 
     let user = await User.findOne({ email: profile.email })
@@ -606,6 +637,7 @@ module.exports = {
     REQUIRED_SIGNUP_PROMPT,
     seedProfiles,
     buildSeedPrompts,
+    buildSeedSocials,
     seedIsVerified,
     upsertAllSeedUsers,
     seedHeyabMutualMatches,

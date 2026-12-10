@@ -113,6 +113,7 @@ const UserSchema = new Schema({
     prompts: {
         type: [
             {
+                id: { type: String, required: false },
                 prompt: { type: String, required: true },
                 answer: { type: String, required: true },
                 emoji: { type: String, required: false },
