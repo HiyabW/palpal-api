@@ -62,6 +62,40 @@ const createListingSchema = Joi.object(listingFieldsSchema)
 
 const updateListingSchema = Joi.object(listingFieldsSchema).min(1)
 
+const objectIdString = Joi.string().hex().length(24)
+
+const inviteListingSchema = Joi.object({
+    username: usernameField.optional(),
+    phone: Joi.string().trim().min(7).optional(),
+    email: Joi.string().email().lowercase().optional(),
+    invitee: Joi.string().trim().min(3).optional(),
+}).or('username', 'phone', 'email', 'invitee')
+
+const listingCandidatesSchema = Joi.object({
+    listingId: objectIdString.required(),
+})
+
+const listingFeedSchema = Joi.object({}).unknown(false)
+
+const saveListingSwipeSchema = Joi.object({
+    listingId: objectIdString.required(),
+    targetUserId: objectIdString.optional(),
+    isAMatch: Joi.boolean().required(),
+}).custom((value, helpers) => {
+    // Tenant swipes need targetUserId (seeker). Seeker swipes omit it.
+    return value
+})
+
+const getListingMatchSchema = Joi.object({
+    listingId: objectIdString.required(),
+    seekerId: objectIdString.required(),
+})
+
+const sendGroupMessageSchema = Joi.object({
+    conversationId: objectIdString.required(),
+    message: Joi.string().trim().min(1).required(),
+})
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -69,4 +103,10 @@ module.exports = {
     surveySchema,
     createListingSchema,
     updateListingSchema,
+    inviteListingSchema,
+    listingCandidatesSchema,
+    listingFeedSchema,
+    saveListingSwipeSchema,
+    getListingMatchSchema,
+    sendGroupMessageSchema,
 }

@@ -12,7 +12,7 @@ const validate = require('../helpers/validate')
 
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 5,
+    max: process.env.NODE_ENV === 'test' ? 1000 : 5,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: { status: 429, message: 'Too many attempts, please try again in 15 minutes.' } }

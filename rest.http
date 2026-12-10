@@ -187,3 +187,71 @@ Content-Type: application/json
 ### Archive listing
 POST http://localhost:3007/listings/LISTING_ID_HERE/archive
 Content-Type: application/json
+
+### Invite co-tenant by username / phone / email
+POST http://localhost:3007/listings/LISTING_ID_HERE/invite
+Content-Type: application/json
+
+{
+    "username": "@roommate"
+}
+
+### Accept listing invite
+POST http://localhost:3007/listings/invites/INVITE_ID_HERE/accept
+Content-Type: application/json
+
+### Decline listing invite
+POST http://localhost:3007/listings/invites/INVITE_ID_HERE/decline
+Content-Type: application/json
+
+### Remove tenant
+DELETE http://localhost:3007/listings/LISTING_ID_HERE/tenants/USER_ID_HERE
+
+### Creator feed (ranked seekers)
+POST http://localhost:3007/listings/candidates
+Content-Type: application/json
+
+{
+    "listingId": "LISTING_ID_HERE"
+}
+
+### Seeker listing feed
+POST http://localhost:3007/listings/feed
+Content-Type: application/json
+
+### Tenant right-swipes a seeker
+POST http://localhost:3007/match/saveListingSwipe
+Content-Type: application/json
+
+{
+    "listingId": "LISTING_ID_HERE",
+    "targetUserId": "SEEKER_USER_ID",
+    "isAMatch": true
+}
+
+### Seeker right-swipes a listing
+POST http://localhost:3007/match/saveListingSwipe
+Content-Type: application/json
+
+{
+    "listingId": "LISTING_ID_HERE",
+    "isAMatch": true
+}
+
+### Get listing match
+POST http://localhost:3007/match/getListingMatch
+Content-Type: application/json
+
+{
+    "listingId": "LISTING_ID_HERE",
+    "seekerId": "SEEKER_USER_ID"
+}
+
+### Send group chat message
+POST http://localhost:3007/chat/sendGroupMessage
+Content-Type: application/json
+
+{
+    "conversationId": "CONVERSATION_ID_HERE",
+    "message": "Hey housemates"
+}

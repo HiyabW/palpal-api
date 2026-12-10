@@ -9,7 +9,6 @@ const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
-
 const swaggerUi = require('swagger-ui-express')
 const openApiSpec = require('./docs/openapi')
 
@@ -21,17 +20,19 @@ const chatRoute = require('./routes/chat')
 const listingRoute = require('./routes/listing')
 
 const app = express()
-app.use(morgan('dev'))
-app.use(express.static('dist'));
+if (process.env.NODE_ENV !== 'test') {
+    app.use(morgan('dev'))
+}
+app.use(express.static('dist'))
 const corsOptions = {
     origin: true,
-    credentials: true
+    credentials: true,
 }
 app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
 app.use(cookieParser())
-app.use(express.json({ limit: "1mb" }))
-app.use(express.urlencoded({ limit: "1mb", extended: true }))
+app.use(express.json({ limit: '1mb' }))
+app.use(express.urlencoded({ limit: '1mb', extended: true }))
 
 app.get('/', (req, res) => {
     res.send('PadPal API')
@@ -47,7 +48,6 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
     },
 }))
 
-
 app.use('/auth', authRoute)
 app.use('/feed', verifyAccessToken, feedRoute)
 app.use('/match', verifyAccessToken, matchRoute)
@@ -61,28 +61,33 @@ app.use(async (req, res, next) => {
 
 app.use((err, req, res, next) => {
     const status = err.status || 500
-    console.error(JSON.stringify({
-        message: err.message,
-        stack: err.stack,
-        status,
-        path: req.path,
-        method: req.method,
-    }))
+    if (process.env.NODE_ENV !== 'test') {
+        console.error(JSON.stringify({
+            message: err.message,
+            stack: err.stack,
+            status,
+            path: req.path,
+            method: req.method,
+        }))
+    }
     const message = status >= 500 ? 'Internal server error' : err.message
     res.status(status)
     res.send({
         error: {
             status,
             message,
-        }
+        },
     })
 })
-
-const PORT = process.env.PORT || 3007
 
 const server = http.createServer(app)
 initSocket(server, corsOptions)
 
-server.listen(PORT, () => {
-    console.log(`server running on port ${PORT}`)
-})
+if (require.main === module) {
+    const PORT = process.env.PORT || 3007
+    server.listen(PORT, () => {
+        console.log(`server running on port ${PORT}`)
+    })
+}
+
+module.exports = { app, server }

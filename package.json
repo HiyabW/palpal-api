@@ -6,7 +6,9 @@
     "start": "nodemon app.js",
     "seed": "node scripts/seed-swipe-users.js",
     "seed:swipe": "node scripts/seed-swipe-users.js",
-    "seed:chat": "node scripts/seed-chat-users.js"
+    "seed:chat": "node scripts/seed-chat-users.js",
+    "test": "NODE_ENV=test jest --runInBand --forceExit",
+    "test:watch": "NODE_ENV=test jest --runInBand --watch"
   },
   "keywords": [
     "roommate",
@@ -42,6 +44,9 @@
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "mkdirp": "^3.0.1"
+    "jest": "^30.5.2",
+    "mkdirp": "^3.0.1",
+    "mongodb-memory-server": "^12.0.0",
+    "supertest": "^7.3.2"
   }
 }

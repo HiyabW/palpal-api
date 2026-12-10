@@ -1,7 +1,7 @@
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')
-
+const Conversation = require('./conversationModels')
 
 const ChatSchema = new Schema({
     message: {
@@ -10,18 +10,25 @@ const ChatSchema = new Schema({
     },
     from: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: User
+        ref: User,
     },
     to: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: User
+        ref: User,
+        required: false,
+    },
+    conversationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: Conversation,
+        required: false,
     },
     date: {
-        type: Date
-    }
+        type: Date,
+    },
 })
 
 ChatSchema.index({ from: 1, to: 1, date: -1 })
+ChatSchema.index({ conversationId: 1, date: -1 })
 
 const Chat = mongoose.model('chat', ChatSchema)
 module.exports = Chat
