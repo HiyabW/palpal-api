@@ -93,6 +93,11 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
     } = req.body
 
     const allowedFields = {
@@ -113,6 +118,11 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
     }
 
     if (username !== undefined) {

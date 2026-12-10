@@ -94,11 +94,34 @@ const UserSchema = new Schema({
         type: Array,
         required: false
     },
+    instagram: {
+        type: String,
+        required: false,
+    },
+    twitter: {
+        type: String,
+        required: false,
+    },
+    tiktok: {
+        type: String,
+        required: false,
+    },
+    prompts: {
+        type: [
+            {
+                prompt: { type: String, required: true },
+                answer: { type: String, required: true },
+                emoji: { type: String, required: false },
+            },
+        ],
+        required: false,
+        default: undefined,
+    },
     isOnboarded: {
         type: Boolean,
         default: false,
     },
-})
+}, { timestamps: true })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
 

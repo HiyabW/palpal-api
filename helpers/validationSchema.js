@@ -43,6 +43,20 @@ const surveySchema = Joi.object({
     bio: Joi.string().allow('').optional(),
     expectedMoveOut: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
     hobbies: Joi.array().items(Joi.string()).optional(),
+    instagram: Joi.string().trim().allow('').max(300).optional(),
+    twitter: Joi.string().trim().allow('').max(300).optional(),
+    tiktok: Joi.string().trim().allow('').max(300).optional(),
+    prompts: Joi.array()
+        .items(
+            Joi.object({
+                prompt: Joi.string().trim().min(1).required(),
+                answer: Joi.string().trim().min(1).required(),
+                emoji: Joi.string().trim().allow('').optional(),
+            })
+        )
+        .max(8)
+        .optional(),
+    createdAt: Joi.date().optional(),
 }).min(1)
 
 const listingFieldsSchema = {
