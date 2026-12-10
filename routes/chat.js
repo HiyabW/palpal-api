@@ -1,12 +1,16 @@
 const express = require('express')
 const router = express.Router()
+const createError = require('http-errors')
 const Chat = require('../models/chatModels')
 const User = require('../models/userModels')
 const Match = require('../models/matchModels')
 const Image = require('../models/imageModels')
+const Conversation = require('../models/conversationModels')
 const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
-const { getIO } = require('../helpers/socket')
+const validate = require('../helpers/validate')
+const { sendGroupMessageSchema } = require('../helpers/validationSchema')
+const { emitToUser, emitToRoom, conversationRoom } = require('../helpers/socket')
 const {
     getCachedChats,
     setCachedChats,
@@ -36,11 +40,25 @@ function getCommonElements(list1, list2) {
     return commonElements
 }
 
+function userMatchFilter(extra = {}) {
+    return {
+        isAMatch: true,
+        type: { $ne: 'listing' },
+        ...extra,
+    }
+}
+
 async function getMutualMatchIds(currUserId) {
-    const yourMatches = await Match.find({ isAMatch: true, from: currUserId }, { to: 1 })
+    const yourMatches = await Match.find(
+        userMatchFilter({ from: currUserId }),
+        { to: 1 }
+    )
     const yourMatchesSimplified = yourMatches.map((match) => match.to)
 
-    const matchedWithYou = await Match.find({ isAMatch: true, to: currUserId }, { from: 1 })
+    const matchedWithYou = await Match.find(
+        userMatchFilter({ to: currUserId }),
+        { from: 1 }
+    )
     const matchedWithYouSimplified = matchedWithYou.map((match) => match.from)
 
     return getCommonElements(yourMatchesSimplified, matchedWithYouSimplified)
@@ -50,17 +68,47 @@ async function assertMutualMatch(currUserId, partnerId) {
     const mutualMatches = await getMutualMatchIds(currUserId)
     const isMutualMatch = mutualMatches.some((id) => id.equals(partnerId))
     if (!isMutualMatch) {
-        const error = new Error('Not authorized to access this conversation')
-        error.status = 403
-        throw error
+        throw createError.Forbidden('Not authorized to access this conversation')
     }
 }
 
-async function fetchConversationMessages(currUserId, partnerId, { before, limit }) {
+async function assertConversationParticipant(conversationId, userId) {
+    const conversation = await Conversation.findById(conversationId)
+    if (!conversation) throw createError.NotFound('Conversation not found')
+
+    const isParticipant = conversation.participants.some(
+        (id) => String(id) === String(userId)
+    )
+    if (!isParticipant) {
+        throw createError.Forbidden('Not authorized to access this conversation')
+    }
+    return conversation
+}
+
+async function fetchDirectMessages(currUserId, partnerId, { before, limit }) {
     const query = {
         $or: [{ from: currUserId, to: partnerId }, { to: currUserId, from: partnerId }],
+        conversationId: { $exists: false },
     }
 
+    if (before) {
+        query.date = { $lt: new Date(before) }
+    }
+
+    const messages = await Chat.find(query)
+        .sort({ date: -1 })
+        .limit(limit + 1)
+        .lean()
+
+    const hasMore = messages.length > limit
+    return {
+        messages: hasMore ? messages.slice(0, limit) : messages,
+        hasMore,
+    }
+}
+
+async function fetchGroupMessages(conversationId, { before, limit }) {
+    const query = { conversationId }
     if (before) {
         query.date = { $lt: new Date(before) }
     }
@@ -83,23 +131,44 @@ async function buildChatsPayload(currUserId, messageLimit) {
     const messages = {}
     for (let i = 0; i < mutualMatches.length; ++i) {
         const id = mutualMatches[i]
-        const { messages: sortedMessages, hasMore } = await fetchConversationMessages(
+        const { messages: sortedMessages, hasMore } = await fetchDirectMessages(
             currUserId,
             id,
             { limit: messageLimit }
         )
         const user = await User.findOne({ _id: mutualMatches[i] })
-        const name = user.name
+        const name = user?.name
         const userImageArray = await Image.find({ owner: mutualMatches[i] })
-        const pfp = userImageArray[0].image
+        const pfp = userImageArray[0]?.image
 
         messages[mutualMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
     }
 
-    return { messages }
+    const groupConversations = await Conversation.find({
+        type: 'group',
+        participants: currUserId,
+    }).lean()
+
+    const groups = []
+    for (const conversation of groupConversations) {
+        const { messages: sortedMessages, hasMore } = await fetchGroupMessages(
+            conversation._id,
+            { limit: messageLimit }
+        )
+        groups.push({
+            id: conversation._id,
+            type: conversation.type,
+            listingId: conversation.listingId,
+            participants: conversation.participants,
+            sortedMessages,
+            hasMore,
+        })
+    }
+
+    return { messages, groups }
 }
 
-router.post('/getChats', asyncHandler(async (req, res, next) => {
+router.post('/getChats', asyncHandler(async (req, res) => {
     const messageLimit = parseMessageLimit(req.body?.limit)
     const userId = String(req.user._id)
     const currUserId = ObjectId.createFromHexString(req.user._id)
@@ -117,37 +186,54 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
     res.send(payload)
 }))
 
-router.post('/getMessages', asyncHandler(async (req, res, next) => {
+router.post('/getMessages', asyncHandler(async (req, res) => {
     const messageLimit = parseMessageLimit(req.body?.limit)
     const partnerId = req.body?.partnerId
+    const conversationId = req.body?.conversationId
     const before = req.body?.before
 
-    if (!partnerId) {
-        const error = new Error('partnerId is required')
-        error.status = 400
-        throw error
+    if (!partnerId && !conversationId) {
+        throw createError.BadRequest('partnerId or conversationId is required')
     }
 
     const currUserId = ObjectId.createFromHexString(req.user._id)
-    const partnerObjectId = ObjectId.createFromHexString(partnerId)
 
+    if (conversationId) {
+        await assertConversationParticipant(conversationId, req.user._id)
+        const { messages, hasMore } = await fetchGroupMessages(conversationId, {
+            before,
+            limit: messageLimit,
+        })
+        return res.send({ messages, hasMore, type: 'group' })
+    }
+
+    const partnerObjectId = ObjectId.createFromHexString(partnerId)
     await assertMutualMatch(currUserId, partnerObjectId)
 
-    const { messages, hasMore } = await fetchConversationMessages(
+    const { messages, hasMore } = await fetchDirectMessages(
         currUserId,
         partnerObjectId,
         { before, limit: messageLimit }
     )
 
-    res.send({ messages, hasMore })
+    res.send({ messages, hasMore, type: 'direct' })
 }))
 
-router.post('/sendMessage', asyncHandler(async (req, res, next) => {
-    const chat = new Chat({ ...req.body, from: req.user._id })
+router.post('/sendMessage', asyncHandler(async (req, res) => {
+    if (!req.body?.to) {
+        throw createError.BadRequest('to is required for direct messages')
+    }
+
+    const chat = new Chat({
+        message: req.body.message,
+        to: req.body.to,
+        from: req.user._id,
+        date: req.body.date || new Date(),
+    })
     const savedChat = await chat.save()
 
     const messagePayload = savedChat.toObject()
-    getIO().to(String(req.body.to)).emit('new_message', messagePayload)
+    emitToUser(req.body.to, 'new_message', messagePayload)
 
     await invalidateChatCache(String(req.user._id))
     await invalidateChatCache(String(req.body.to))
@@ -155,4 +241,35 @@ router.post('/sendMessage', asyncHandler(async (req, res, next) => {
     res.send(savedChat)
 }))
 
-module.exports = router;
+router.post(
+    '/sendGroupMessage',
+    validate(sendGroupMessageSchema),
+    asyncHandler(async (req, res) => {
+        const conversation = await assertConversationParticipant(
+            req.body.conversationId,
+            req.user._id
+        )
+
+        const chat = await Chat.create({
+            message: req.body.message,
+            from: req.user._id,
+            conversationId: conversation._id,
+            date: new Date(),
+        })
+
+        const messagePayload = chat.toObject()
+        emitToRoom(conversationRoom(conversation._id), 'new_message', messagePayload)
+
+        for (const participantId of conversation.participants) {
+            if (String(participantId) !== String(req.user._id)) {
+                emitToUser(participantId, 'new_message', messagePayload)
+                await invalidateChatCache(String(participantId))
+            }
+        }
+        await invalidateChatCache(String(req.user._id))
+
+        res.send(chat)
+    })
+)
+
+module.exports = router

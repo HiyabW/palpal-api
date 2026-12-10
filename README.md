@@ -21,10 +21,19 @@ node -e "require('crypto').randomBytes(64).toString('hex')"
 | Command | Purpose |
 | --- | --- |
 | `npm start` | Run the API with nodemon |
+| `npm test` | Run API tests (Jest + in-memory Mongo) |
 | `npm run seed` | Seed swipe users |
 | `npm run seed:chat` | Seed chat users and messages |
 
 Manual requests live in `rest.http`. Interactive docs are at `/api-docs` (raw spec at `/api-docs.json`).
+
+## Vercel
+
+This API deploys as a Vercel serverless function via `api/index.js` + `vercel.json`.
+
+- Production branch: `padpal-v2` (stable project URL updates on every push/merge to that branch)
+- Required project env vars (Production + Preview): `MONGODB_URI`, `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`, and the S3 vars from `.env.example`. `REDIS_URL` is optional.
+- Socket.io is disabled on Vercel (`VERCEL=1`). REST chat still works; realtime events need a long-lived host.
 
 ## Layout
 

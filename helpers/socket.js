@@ -1,6 +1,7 @@
 const { Server } = require('socket.io')
 const { verifyAccessTokenString } = require('./jwtHelper')
 const { ACCESS_TOKEN_COOKIE } = require('./authCookies')
+const Conversation = require('../models/conversationModels')
 
 let io = null
 
@@ -19,6 +20,10 @@ function getAccessTokenFromHandshake(socket) {
 
     const parsed = parseCookieHeader(socket.handshake.headers?.cookie)
     return parsed[ACCESS_TOKEN_COOKIE] || null
+}
+
+function conversationRoom(conversationId) {
+    return `conversation:${conversationId}`
 }
 
 function initSocket(httpServer, corsOptions) {
@@ -44,6 +49,40 @@ function initSocket(httpServer, corsOptions) {
         socket.join(String(socket.userId))
         console.log(`socket connected: user ${socket.userId}`)
 
+        socket.on('join_conversation', async (conversationId, ack) => {
+            try {
+                if (!conversationId) {
+                    if (typeof ack === 'function') ack({ ok: false, error: 'conversationId required' })
+                    return
+                }
+
+                const conversation = await Conversation.findById(conversationId)
+                if (!conversation) {
+                    if (typeof ack === 'function') ack({ ok: false, error: 'Not found' })
+                    return
+                }
+
+                const isParticipant = conversation.participants.some(
+                    (id) => String(id) === String(socket.userId)
+                )
+                if (!isParticipant) {
+                    if (typeof ack === 'function') ack({ ok: false, error: 'Forbidden' })
+                    return
+                }
+
+                socket.join(conversationRoom(conversationId))
+                if (typeof ack === 'function') ack({ ok: true })
+            } catch (err) {
+                if (typeof ack === 'function') ack({ ok: false, error: err.message })
+            }
+        })
+
+        socket.on('leave_conversation', (conversationId) => {
+            if (conversationId) {
+                socket.leave(conversationRoom(conversationId))
+            }
+        })
+
         socket.on('disconnect', () => {
             console.log(`socket disconnected: user ${socket.userId}`)
         })
@@ -59,4 +98,16 @@ function getIO() {
     return io
 }
 
-module.exports = { initSocket, getIO }
+function emitToUser(userId, event, payload) {
+    if (!io) return false
+    io.to(String(userId)).emit(event, payload)
+    return true
+}
+
+function emitToRoom(room, event, payload) {
+    if (!io) return false
+    io.to(room).emit(event, payload)
+    return true
+}
+
+module.exports = { initSocket, getIO, conversationRoom, emitToUser, emitToRoom }

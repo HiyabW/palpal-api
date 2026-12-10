@@ -1,3 +1,4 @@
+require('./helpers/nodeCompat')
 const express = require('express')
 const http = require('http')
 const morgan = require('morgan')
@@ -9,8 +10,6 @@ const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
-
-const swaggerUi = require('swagger-ui-express')
 const openApiSpec = require('./docs/openapi')
 
 const authRoute = require('./routes/auth')
@@ -21,32 +20,62 @@ const chatRoute = require('./routes/chat')
 const listingRoute = require('./routes/listing')
 
 const app = express()
-app.use(morgan('dev'))
-app.use(express.static('dist'));
+if (process.env.NODE_ENV !== 'test') {
+    app.use(morgan('dev'))
+}
 const corsOptions = {
     origin: true,
-    credentials: true
+    credentials: true,
 }
 app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
 app.use(cookieParser())
-app.use(express.json({ limit: "1mb" }))
-app.use(express.urlencoded({ limit: "1mb", extended: true }))
+app.use(express.json({ limit: '1mb' }))
+app.use(express.urlencoded({ limit: '1mb', extended: true }))
 
+// Register before express.static so an empty dist/index.html cannot shadow the health check.
 app.get('/', (req, res) => {
-    res.send('PadPal API')
+    res.type('text').send('PadPal API')
 })
+
+if (!process.env.VERCEL) {
+    app.use(express.static('dist'))
+}
 
 app.get('/api-docs.json', (req, res) => {
     res.json(openApiSpec)
 })
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
-    customSiteTitle: 'PadPal API',
-    swaggerOptions: {
-        persistAuthorization: true,
-    },
-}))
 
+// CDN Swagger UI — swagger-ui-express static assets break on Vercel serverless
+// (every /api-docs/* path returns the HTML shell instead of CSS/JS).
+const swaggerUiHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PadPal API</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui.css" />
+  <style>body { margin: 0; background: #fafafa; }</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui-bundle.js" crossorigin></script>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.11.0/swagger-ui-standalone-preset.js" crossorigin></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      url: '/api-docs.json',
+      dom_id: '#swagger-ui',
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+      layout: 'StandaloneLayout',
+      persistAuthorization: true,
+    });
+  </script>
+</body>
+</html>`
+
+app.get(['/api-docs', '/api-docs/'], (req, res) => {
+    res.type('html').send(swaggerUiHtml)
+})
 
 app.use('/auth', authRoute)
 app.use('/feed', verifyAccessToken, feedRoute)
@@ -61,28 +90,42 @@ app.use(async (req, res, next) => {
 
 app.use((err, req, res, next) => {
     const status = err.status || 500
-    console.error(JSON.stringify({
-        message: err.message,
-        stack: err.stack,
-        status,
-        path: req.path,
-        method: req.method,
-    }))
+    if (process.env.NODE_ENV !== 'test') {
+        console.error(JSON.stringify({
+            message: err.message,
+            stack: err.stack,
+            status,
+            path: req.path,
+            method: req.method,
+        }))
+    }
     const message = status >= 500 ? 'Internal server error' : err.message
     res.status(status)
     res.send({
         error: {
             status,
             message,
-        }
+        },
     })
 })
 
-const PORT = process.env.PORT || 3007
-
 const server = http.createServer(app)
-initSocket(server, corsOptions)
 
-server.listen(PORT, () => {
-    console.log(`server running on port ${PORT}`)
-})
+// Socket.io needs a long-lived Node process. Skip on Vercel serverless.
+if (!process.env.VERCEL) {
+    initSocket(server, corsOptions)
+}
+
+if (require.main === module) {
+    const PORT = process.env.PORT || 3007
+    server.listen(PORT, () => {
+        console.log(`server running on port ${PORT}`)
+    })
+}
+
+// Vercel Express entry expects a default function/server export from app.js.
+// Keep named .app / .server for api/index.js and tests that destructure.
+module.exports = app
+module.exports.app = app
+module.exports.server = server
+
