@@ -15,6 +15,11 @@ const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
 const {
+    REQUIRED_SIGNUP_PROMPT_ID,
+    getPromptCatalogPublic,
+    normalizePromptAnswers,
+} = require('../helpers/promptCatalog')
+const {
     checkPhoneVerification,
     normalizePhoneDigits,
     sendPhoneVerification,
@@ -27,6 +32,13 @@ const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 async function touchLastActive(userId) {
     await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })
 }
+
+router.get('/prompt-catalog', asyncHandler(async (req, res) => {
+    res.send({
+        prompts: getPromptCatalogPublic(),
+        requiredPromptId: REQUIRED_SIGNUP_PROMPT_ID,
+    })
+}))
 
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select('-password')
@@ -43,6 +55,11 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             roomsMode: user.roomsMode,
             lastActiveAt: user.lastActiveAt,
             isOnboarded: user.isOnboarded,
+            prompts: user.prompts || [],
+            isVerified: Boolean(user.isVerified),
+            instagram: user.instagram || '',
+            twitter: user.twitter || '',
+            tiktok: user.tiktok || '',
         },
     })
 }))
@@ -153,6 +170,12 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
+        joinedAt,
     } = req.body
 
     const allowedFields = {
@@ -173,6 +196,12 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
         bio,
         expectedMoveOut,
         hobbies,
+        instagram,
+        twitter,
+        tiktok,
+        prompts,
+        createdAt,
+        joinedAt,
     }
 
     if (username !== undefined) {
@@ -190,6 +219,14 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
             delete allowedFields[key]
         }
     })
+
+    if (allowedFields.prompts !== undefined) {
+        try {
+            allowedFields.prompts = normalizePromptAnswers(allowedFields.prompts)
+        } catch (err) {
+            throw createError.BadRequest(err.message || 'Invalid prompts')
+        }
+    }
 
     const existingUser = await User.findById(req.user._id)
     if (!existingUser) throw createError.NotFound('User not found')
@@ -214,9 +251,14 @@ router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(a
 
     allowedFields.lastActiveAt = new Date()
 
+    // Allow seed/admin patches of createdAt without mongoose timestamps overwriting them.
+    const updateOptions =
+        allowedFields.createdAt !== undefined ? { timestamps: false } : undefined
+
     const updated = await User.updateOne(
         { _id: req.user._id },
-        { $set: allowedFields }
+        { $set: allowedFields },
+        updateOptions
     )
 
     res.send({
