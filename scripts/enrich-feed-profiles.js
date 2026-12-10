@@ -1,7 +1,11 @@
 /**
  * Idempotent patch for seed.* profiles used in feed mockup QA (KAN-65).
- * Adds social links, Q&A prompts, and a recent createdAt on select users
- * so the feed can show "New here", social icons, and interleaved prompts.
+ * Adds social links, Q&A prompts (min 1 required signup fun prompt), and a
+ * recent createdAt on select users so the feed can show "New here", social
+ * icons, and interleaved prompts.
+ *
+ * Note: isVerified is set by npm run seed / seed-data (direct DB), not via
+ * /auth/survey — clients must not be able to self-verify through survey.
  *
  * Usage:
  *   API_BASE=https://padpal-api.vercel.app node scripts/enrich-feed-profiles.js
@@ -12,6 +16,11 @@ try {
 } catch {
   /* dotenv not installed in lean environments */
 }
+
+const {
+  REQUIRED_SIGNUP_PROMPT,
+  buildSeedPrompts,
+} = require('./seed-data')
 
 const API_BASE = (process.env.API_BASE || 'http://localhost:3007').replace(/\/$/, '')
 const SEED_PASSWORD = process.env.SEED_PASSWORD || 'SeedPass123!'
@@ -27,8 +36,7 @@ const ENRICHMENTS = [
       createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
       prompts: [
         {
-          emoji: '🌶️',
-          prompt: 'My biggest hear me out...',
+          ...REQUIRED_SIGNUP_PROMPT,
           answer: 'peppa pig and i will not be explaining any further ✋.',
         },
         {
@@ -46,26 +54,14 @@ const ENRICHMENTS = [
       twitter: 'https://x.com/maya_padpal',
       joinedAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
       createdAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
-      prompts: [
-        {
-          emoji: '✨',
-          prompt: 'A green flag in a roommate is...',
-          answer: 'someone who texts before having people over.',
-        },
-      ],
+      prompts: buildSeedPrompts('seed.maya@padpal.dev'),
     },
   },
   {
     email: 'seed.hannah@padpal.dev',
     patch: {
       tiktok: 'https://www.tiktok.com/@hannah.padpal',
-      prompts: [
-        {
-          emoji: '🍜',
-          prompt: 'I will always share...',
-          answer: 'my leftover takeout and the aux cord.',
-        },
-      ],
+      prompts: buildSeedPrompts('seed.hannah@padpal.dev'),
     },
   },
 ]

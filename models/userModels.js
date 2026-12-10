@@ -122,6 +122,11 @@ const UserSchema = new Schema({
         type: Date,
         required: false,
     },
+    // Identity verification (FaceID / settings). Defaults false; set true after successful verify.
+    isVerified: {
+        type: Boolean,
+        default: false,
+    },
     isOnboarded: {
         type: Boolean,
         default: false,
