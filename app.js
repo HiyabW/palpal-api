@@ -12,12 +12,15 @@ const cookieParser = require('cookie-parser')
 
 const openApiSpec = require('./docs/openapi')
 
+const mongoose = require('mongoose')
 const authRoute = require('./routes/auth')
 const feedRoute = require('./routes/feed')
 const imageRoute = require('./routes/image')
 const matchRoute = require('./routes/match')
 const chatRoute = require('./routes/chat')
 const listingRoute = require('./routes/listing')
+const moderationRoute = require('./routes/moderation')
+const { apiLimiter } = require('./helpers/rateLimit')
 
 const app = express()
 if (process.env.NODE_ENV !== 'test') {
@@ -36,6 +39,19 @@ app.use(express.urlencoded({ limit: '1mb', extended: true }))
 // Register before express.static so an empty dist/index.html cannot shadow the health check.
 app.get('/', (req, res) => {
     res.type('text').send('PadPal API')
+})
+
+app.get('/health', (req, res) => {
+    const mongoState = mongoose.connection.readyState
+    const mongo =
+        mongoState === 1 ? 'up' : mongoState === 2 ? 'connecting' : 'down'
+    const ok = mongo === 'up' || process.env.NODE_ENV === 'test'
+    res.status(ok ? 200 : 503).json({
+        status: ok ? 'ok' : 'degraded',
+        mongo,
+        redisConfigured: Boolean(process.env.REDIS_URL),
+        vercel: Boolean(process.env.VERCEL),
+    })
 })
 
 if (!process.env.VERCEL) {
@@ -78,11 +94,12 @@ app.get(['/api-docs', '/api-docs/'], (req, res) => {
 })
 
 app.use('/auth', authRoute)
-app.use('/feed', verifyAccessToken, feedRoute)
-app.use('/match', verifyAccessToken, matchRoute)
-app.use('/chat', verifyAccessToken, chatRoute)
-app.use('/images', verifyAccessToken, imageRoute)
-app.use('/listings', verifyAccessToken, listingRoute)
+app.use('/feed', apiLimiter, verifyAccessToken, feedRoute)
+app.use('/match', apiLimiter, verifyAccessToken, matchRoute)
+app.use('/chat', apiLimiter, verifyAccessToken, chatRoute)
+app.use('/images', apiLimiter, verifyAccessToken, imageRoute)
+app.use('/listings', apiLimiter, verifyAccessToken, listingRoute)
+app.use('/moderation', apiLimiter, verifyAccessToken, moderationRoute)
 
 app.use(async (req, res, next) => {
     next(createError.NotFound('This route does not exist'))

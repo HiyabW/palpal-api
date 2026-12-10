@@ -39,6 +39,10 @@ const {
     scoreListingForSeeker,
     scoreSeekerAgainstHousehold,
 } = require('../helpers/listingRooms')
+const {
+    getBlockedListingIds,
+    getBlockedUserIds,
+} = require('../helpers/moderation')
 
 async function findListingById(listingId) {
     const listing = await Listing.findById(listingId)
@@ -88,9 +92,10 @@ router.post(
         const householdPrefs = deriveHouseholdPrefs(householdUsers)
         const swiped = await getSwipedSeekerIdsForTenant(listing._id, req.user._id)
         const householdIds = new Set(householdUsers.map((user) => String(user._id)))
+        const blockedUserIds = await getBlockedUserIds(req.user._id)
 
         const seekers = await User.find({
-            _id: { $nin: [...householdIds] },
+            _id: { $nin: [...householdIds, ...blockedUserIds] },
             roomsMode: { $ne: 'vacancy' },
             gender: { $exists: true, $ne: null },
             age: { $exists: true, $ne: null },
@@ -132,6 +137,8 @@ router.post(
         assertSeekerAccess(seeker)
 
         const swipedListingIds = await getSwipedListingIdsForSeeker(seeker._id)
+        const blockedListingIds = new Set(await getBlockedListingIds(seeker._id))
+        const blockedUserIds = new Set(await getBlockedUserIds(seeker._id))
         const liveListings = await Listing.find({ status: 'live' })
 
         const today = new Date()
@@ -139,6 +146,8 @@ router.post(
 
         for (const listing of liveListings) {
             if (swipedListingIds.has(String(listing._id))) continue
+            if (blockedListingIds.has(String(listing._id))) continue
+            if (blockedUserIds.has(String(listing.createdBy))) continue
             if (String(listing.createdBy) === String(seeker._id)) continue
             if (listing.tenants.some((tenant) => String(tenant.userId) === String(seeker._id))) {
                 continue

@@ -6,17 +6,9 @@ const { registerSchema, loginSchema, surveySchema } = require('../helpers/valida
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('../helpers/onboarding')
-const rateLimit = require('express-rate-limit')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
-
-const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: process.env.NODE_ENV === 'test' ? 1000 : 5,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { error: { status: 429, message: 'Too many attempts, please try again in 15 minutes.' } }
-})
+const { authLimiter } = require('../helpers/rateLimit')
 
 async function touchLastActive(userId) {
     await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })

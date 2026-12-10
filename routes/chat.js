@@ -16,6 +16,10 @@ const {
     setCachedChats,
     invalidateChatCache,
 } = require('../helpers/redis')
+const {
+    areUsersBlocked,
+    getBlockedUserIds,
+} = require('../helpers/moderation')
 
 const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
@@ -127,21 +131,25 @@ async function fetchGroupMessages(conversationId, { before, limit }) {
 
 async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
+    const blockedUserIds = new Set(await getBlockedUserIds(currUserId))
+    const visibleMatches = mutualMatches.filter(
+        (id) => !blockedUserIds.has(String(id))
+    )
 
     const messages = {}
-    for (let i = 0; i < mutualMatches.length; ++i) {
-        const id = mutualMatches[i]
+    for (let i = 0; i < visibleMatches.length; ++i) {
+        const id = visibleMatches[i]
         const { messages: sortedMessages, hasMore } = await fetchDirectMessages(
             currUserId,
             id,
             { limit: messageLimit }
         )
-        const user = await User.findOne({ _id: mutualMatches[i] })
+        const user = await User.findOne({ _id: visibleMatches[i] })
         const name = user?.name
-        const userImageArray = await Image.find({ owner: mutualMatches[i] })
+        const userImageArray = await Image.find({ owner: visibleMatches[i] })
         const pfp = userImageArray[0]?.image
 
-        messages[mutualMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
+        messages[visibleMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
     }
 
     const groupConversations = await Conversation.find({
@@ -208,6 +216,9 @@ router.post('/getMessages', asyncHandler(async (req, res) => {
     }
 
     const partnerObjectId = ObjectId.createFromHexString(partnerId)
+    if (await areUsersBlocked(req.user._id, partnerId)) {
+        throw createError.Forbidden('Not authorized to access this conversation')
+    }
     await assertMutualMatch(currUserId, partnerObjectId)
 
     const { messages, hasMore } = await fetchDirectMessages(
@@ -222,6 +233,9 @@ router.post('/getMessages', asyncHandler(async (req, res) => {
 router.post('/sendMessage', asyncHandler(async (req, res) => {
     if (!req.body?.to) {
         throw createError.BadRequest('to is required for direct messages')
+    }
+    if (await areUsersBlocked(req.user._id, req.body.to)) {
+        throw createError.Forbidden('Not authorized to message this user')
     }
 
     const chat = new Chat({

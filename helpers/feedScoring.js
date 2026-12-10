@@ -190,7 +190,7 @@ function buildScoreExpression(currUser) {
     }
 }
 
-function buildFeedPipeline(currUser, today = new Date()) {
+function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
     const cityPreferences = currUser.city
     const currUserId = currUser._id
@@ -200,7 +200,9 @@ function buildFeedPipeline(currUser, today = new Date()) {
             $match: {
                 gender: { $in: genderPreferences },
                 city: { $in: cityPreferences },
-                _id: { $nin: [EXCLUDED_USER_ID, currUserId] },
+                _id: {
+                    $nin: [EXCLUDED_USER_ID, currUserId, ...extraExcludedIds],
+                },
                 email: { $ne: currUser.email },
                 expectedMoveOut: { $gt: today },
             },
