@@ -20,6 +20,15 @@ const registerSchema = authSchema.keys({
 
 const loginSchema = authSchema
 
+const phoneSendCodeSchema = Joi.object({
+    phone: Joi.string().trim().min(7).required(),
+})
+
+const phoneVerifyCodeSchema = Joi.object({
+    phone: Joi.string().trim().min(7).required(),
+    code: Joi.string().trim().pattern(/^\d{4,10}$/).required(),
+})
+
 const surveySchema = Joi.object({
     username: usernameField.optional(),
     phone: Joi.string().trim().min(7).optional(),
@@ -129,6 +138,8 @@ module.exports = {
     authSchema,
     registerSchema,
     loginSchema,
+    phoneSendCodeSchema,
+    phoneVerifyCodeSchema,
     surveySchema,
     createListingSchema,
     updateListingSchema,
