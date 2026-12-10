@@ -42,6 +42,9 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             isOnboarded: user.isOnboarded,
             prompts: user.prompts || [],
             isVerified: Boolean(user.isVerified),
+            instagram: user.instagram || '',
+            twitter: user.twitter || '',
+            tiktok: user.tiktok || '',
         },
     })
 }))

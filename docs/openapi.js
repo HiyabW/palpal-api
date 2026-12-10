@@ -634,6 +634,9 @@ const spec = {
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
                     isVerified: { type: 'boolean' },
+                    instagram: { type: 'string', example: 'https://instagram.com/demo.padpal' },
+                    twitter: { type: 'string', example: 'https://x.com/demo_padpal' },
+                    tiktok: { type: 'string', example: 'https://www.tiktok.com/@demo.padpal' },
                     prompts: {
                         type: 'array',
                         items: { $ref: '#/components/schemas/PromptAnswer' },
@@ -715,6 +718,24 @@ const spec = {
                     bio: { type: 'string' },
                     expectedMoveOut: { type: 'string', description: 'Date or date-time string' },
                     hobbies: { type: 'array', items: { type: 'string' } },
+                    instagram: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'Instagram profile URL (empty string clears).',
+                        example: 'https://instagram.com/demo.padpal',
+                    },
+                    twitter: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'X/Twitter profile URL (empty string clears).',
+                        example: 'https://x.com/demo_padpal',
+                    },
+                    tiktok: {
+                        type: 'string',
+                        maxLength: 300,
+                        description: 'TikTok profile URL (empty string clears).',
+                        example: 'https://www.tiktok.com/@demo.padpal',
+                    },
                     prompts: {
                         type: 'array',
                         maxItems: 5,

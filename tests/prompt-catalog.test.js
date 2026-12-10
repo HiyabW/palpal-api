@@ -231,4 +231,29 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(normalized[0].emoji).toBe(required.emoji)
         expect(normalized[0].id).toBe(required.id)
     })
+
+    test('authenticated user can link Instagram via survey and read it from /me', async () => {
+        const user = await registerAndLogin(app)
+        const ig = 'https://instagram.com/demo.padpal'
+
+        await request(app)
+            .post('/auth/survey')
+            .set(authHeader(user.accessToken))
+            .send({
+                ...slimSurvey,
+                instagram: ig,
+                twitter: 'https://x.com/demo_padpal',
+                tiktok: '',
+            })
+            .expect(200)
+
+        const me = await request(app)
+            .get('/auth/me')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(me.body.user.instagram).toBe(ig)
+        expect(me.body.user.twitter).toBe('https://x.com/demo_padpal')
+        expect(me.body.user.tiktok).toBe('')
+    })
 })

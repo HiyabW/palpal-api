@@ -127,6 +127,33 @@ function seedIsVerified(email) {
     return hashString(`verified:${email}`) % 2 === 0
 }
 
+function seedHandleFromEmail(email) {
+    return email
+        .split('@')[0]
+        .replace(/^seed\./, '')
+        .replace(/\./g, '_')
+        .toLowerCase()
+}
+
+/** Deterministic social links for feed mockup icons (every seed user gets IG). */
+function buildSeedSocials(email) {
+    const handle = seedHandleFromEmail(email)
+    const hash = hashString(`socials:${email}`)
+    const socials = {
+        instagram: `https://instagram.com/${handle}.padpal`,
+    }
+
+    // Mix of X / TikTok presence so feed icons vary across profiles.
+    if (hash % 3 !== 0) {
+        socials.twitter = `https://x.com/${handle}_padpal`
+    }
+    if (hash % 2 === 0) {
+        socials.tiktok = `https://www.tiktok.com/@${handle}.padpal`
+    }
+
+    return socials
+}
+
 const seedProfiles = [
     {
         email: 'seed.alice@padpal.dev',
@@ -470,6 +497,7 @@ const seedProfiles = [
     },
 ].map((profile) => ({
     ...profile,
+    ...buildSeedSocials(profile.email),
     prompts: buildSeedPrompts(profile.email),
     isVerified: seedIsVerified(profile.email),
 }))
@@ -494,6 +522,9 @@ async function upsertSeedUser(profile) {
             typeof profile.isVerified === 'boolean'
                 ? profile.isVerified
                 : seedIsVerified(profile.email),
+        ...(profile.instagram || profile.twitter || profile.tiktok
+            ? {}
+            : buildSeedSocials(profile.email)),
     }
 
     let user = await User.findOne({ email: profile.email })
@@ -608,6 +639,7 @@ module.exports = {
     REQUIRED_SIGNUP_PROMPT,
     seedProfiles,
     buildSeedPrompts,
+    buildSeedSocials,
     seedIsVerified,
     upsertAllSeedUsers,
     seedHeyabMutualMatches,
