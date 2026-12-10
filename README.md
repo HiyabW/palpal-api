@@ -10,7 +10,7 @@ cp .env.example .env
 npm start
 ```
 
-The server listens on `PORT` (default `3007`). Fill in MongoDB, JWT secrets, Redis, and AWS S3 values in `.env`. Generate JWT secrets with:
+The server listens on `PORT` (default `3007`). Fill in MongoDB, JWT secrets, Redis, and AWS S3 values in `.env`. Set `LOG_LEVEL` (`debug`, `info`, `warn`, or `error`) to control log volume. Logs are single-line JSON when `NODE_ENV=production`. Generate JWT secrets with:
 
 ```bash
 node -e "require('crypto').randomBytes(64).toString('hex')"
@@ -36,7 +36,7 @@ Manual requests live in `rest.http`. Interactive docs are at `/api-docs` (raw sp
 
 ## Routes
 
-All routes except `/auth` require an access token (cookie or `Authorization: Bearer`).
+All routes except `/auth` and `/health` require an access token (cookie or `Authorization: Bearer`). `GET /health` returns 200 when MongoDB is connected and 503 otherwise. Failed requests return `{ error: { status, message, requestId } }` and the same id in the `x-request-id` response header.
 
 | Prefix | What it does |
 | --- | --- |

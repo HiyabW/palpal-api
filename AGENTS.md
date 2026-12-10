@@ -4,8 +4,8 @@ Express + Socket.io API (CommonJS) for roommate matching. MongoDB via Mongoose, 
 
 ## Layout
 
-- `app.js` mounts routes and starts the HTTP server. `/auth` is public; every other prefix uses `verifyAccessToken`.
-- `routes/` are thin handlers. Wrap async work in `asyncHandler`. Validate bodies with Joi schemas from `helpers/validationSchema.js` and `helpers/validate.js`. Throw `http-errors`; the error handler in `app.js` shapes the response.
+- `app.js` mounts routes and starts the HTTP server. `/auth` and `/health` are public; every other prefix uses `verifyAccessToken`.
+- `routes/` are thin handlers. Wrap async work in `asyncHandler`. Validate bodies with Joi schemas from `helpers/validationSchema.js` and `helpers/validate.js`. Throw `http-errors`; `helpers/errors.js` normalizes them into the JSON error response.
 - `models/` own persistence. `helpers/` own scoring, auth, storage, Redis, and sockets.
 - `req.user._id` is the authenticated user id (JWT `aud`).
 

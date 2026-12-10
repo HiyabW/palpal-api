@@ -1,11 +1,19 @@
 const express = require('express')
 const http = require('http')
-const morgan = require('morgan')
 const createError = require('http-errors')
+const mongoose = require('mongoose')
 require('dotenv').config()
 require('./helpers/initMongoDb')
 const { verifyAccessToken } = require('./helpers/jwtHelper')
-const { initSocket } = require('./helpers/socket')
+const { initSocket, closeSocket } = require('./helpers/socket')
+const { closeRedis } = require('./helpers/redis')
+const logger = require('./helpers/logger')
+const {
+    requestContext,
+    requestLogger,
+    notFoundHandler,
+    errorHandler,
+} = require('./helpers/errors')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
@@ -21,8 +29,13 @@ const chatRoute = require('./routes/chat')
 const listingRoute = require('./routes/listing')
 
 const app = express()
-app.use(morgan('dev'))
-app.use(express.static('dist'));
+app.disable('x-powered-by')
+if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1)
+}
+app.use(requestContext)
+app.use(requestLogger)
+app.use(express.static('dist'))
 const corsOptions = {
     origin: true,
     credentials: true
@@ -35,6 +48,14 @@ app.use(express.urlencoded({ limit: "1mb", extended: true }))
 
 app.get('/', (req, res) => {
     res.send('PadPal API')
+})
+
+app.get('/health', (req, res) => {
+    const mongoUp = mongoose.connection.readyState === 1
+    res.status(mongoUp ? 200 : 503).json({
+        status: mongoUp ? 'ok' : 'degraded',
+        mongo: mongoUp ? 'up' : 'down',
+    })
 })
 
 app.get('/api-docs.json', (req, res) => {
@@ -55,28 +76,8 @@ app.use('/chat', verifyAccessToken, chatRoute)
 app.use('/images', verifyAccessToken, imageRoute)
 app.use('/listings', verifyAccessToken, listingRoute)
 
-app.use(async (req, res, next) => {
-    next(createError.NotFound('This route does not exist'))
-})
-
-app.use((err, req, res, next) => {
-    const status = err.status || 500
-    console.error(JSON.stringify({
-        message: err.message,
-        stack: err.stack,
-        status,
-        path: req.path,
-        method: req.method,
-    }))
-    const message = status >= 500 ? 'Internal server error' : err.message
-    res.status(status)
-    res.send({
-        error: {
-            status,
-            message,
-        }
-    })
-})
+app.use(notFoundHandler)
+app.use(errorHandler)
 
 const PORT = process.env.PORT || 3007
 
@@ -84,5 +85,42 @@ const server = http.createServer(app)
 initSocket(server, corsOptions)
 
 server.listen(PORT, () => {
-    console.log(`server running on port ${PORT}`)
+    logger.info({ port: Number(PORT) }, 'server listening')
+})
+
+let shuttingDown = false
+
+function shutdown(signal, code = 0) {
+    if (shuttingDown) return
+    shuttingDown = true
+    logger.info({ signal }, 'shutting down')
+
+    const force = setTimeout(() => {
+        logger.error('forced shutdown')
+        process.exit(1)
+    }, 10000)
+    force.unref()
+
+    server.close(async () => {
+        try {
+            await closeSocket()
+            await closeRedis()
+            await mongoose.connection.close()
+        } catch (err) {
+            logger.error({ err }, 'shutdown cleanup failed')
+        }
+        clearTimeout(force)
+        process.exit(code)
+    })
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('uncaughtException', (err) => {
+    logger.error({ err }, 'uncaught exception')
+    shutdown('uncaughtException', 1)
+})
+process.on('unhandledRejection', (reason) => {
+    const err = reason instanceof Error ? reason : createError(500, String(reason))
+    logger.error({ err }, 'unhandled rejection')
 })

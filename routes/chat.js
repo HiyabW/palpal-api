@@ -1,12 +1,16 @@
 const express = require('express')
 const router = express.Router()
+const createError = require('http-errors')
 const Chat = require('../models/chatModels')
 const User = require('../models/userModels')
 const Match = require('../models/matchModels')
 const Image = require('../models/imageModels')
-const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
+const validate = require('../helpers/validate')
+const { getChatsSchema, getMessagesSchema, sendMessageSchema } = require('../helpers/validationSchema')
+const { toObjectId } = require('../helpers/objectId')
 const { getIO } = require('../helpers/socket')
+const logger = require('../helpers/logger')
 const {
     getCachedChats,
     setCachedChats,
@@ -50,9 +54,7 @@ async function assertMutualMatch(currUserId, partnerId) {
     const mutualMatches = await getMutualMatchIds(currUserId)
     const isMutualMatch = mutualMatches.some((id) => id.equals(partnerId))
     if (!isMutualMatch) {
-        const error = new Error('Not authorized to access this conversation')
-        error.status = 403
-        throw error
+        throw createError.Forbidden('Not authorized to access this conversation')
     }
 }
 
@@ -62,7 +64,11 @@ async function fetchConversationMessages(currUserId, partnerId, { before, limit 
     }
 
     if (before) {
-        query.date = { $lt: new Date(before) }
+        const beforeDate = new Date(before)
+        if (Number.isNaN(beforeDate.getTime())) {
+            throw createError.BadRequest('Invalid before timestamp')
+        }
+        query.date = { $lt: beforeDate }
     }
 
     const messages = await Chat.find(query)
@@ -79,37 +85,44 @@ async function fetchConversationMessages(currUserId, partnerId, { before, limit 
 
 async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
-
     const messages = {}
-    for (let i = 0; i < mutualMatches.length; ++i) {
-        const id = mutualMatches[i]
+
+    for (const id of mutualMatches) {
         const { messages: sortedMessages, hasMore } = await fetchConversationMessages(
             currUserId,
             id,
             { limit: messageLimit }
         )
-        const user = await User.findOne({ _id: mutualMatches[i] })
-        const name = user.name
-        const userImageArray = await Image.find({ owner: mutualMatches[i] })
-        const pfp = userImageArray[0].image
+        const user = await User.findOne({ _id: id }).select('name')
+        if (!user) {
+            logger.warn({ partnerId: String(id) }, 'skipping chat with missing user')
+            continue
+        }
 
-        messages[mutualMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
+        const userImageArray = await Image.find({ owner: id }).limit(1)
+        messages[id] = {
+            name: user.name,
+            id,
+            pfp: userImageArray[0]?.image || null,
+            sortedMessages,
+            hasMore,
+        }
     }
 
     return { messages }
 }
 
-router.post('/getChats', asyncHandler(async (req, res, next) => {
+router.post('/getChats', validate(getChatsSchema, { stripUnknown: true }), asyncHandler(async (req, res, next) => {
     const messageLimit = parseMessageLimit(req.body?.limit)
     const userId = String(req.user._id)
-    const currUserId = ObjectId.createFromHexString(req.user._id)
+    const currUserId = toObjectId(req.user._id, 'id')
 
     const cached = await getCachedChats(userId, messageLimit)
     if (cached) {
         return res.send(cached)
     }
 
-    console.log(`[redis] chat cache MISS userId=${userId}`)
+    req.log.debug({ userId }, 'chat cache miss')
 
     const payload = await buildChatsPayload(currUserId, messageLimit)
     await setCachedChats(userId, messageLimit, payload)
@@ -117,40 +130,44 @@ router.post('/getChats', asyncHandler(async (req, res, next) => {
     res.send(payload)
 }))
 
-router.post('/getMessages', asyncHandler(async (req, res, next) => {
+router.post('/getMessages', validate(getMessagesSchema, { stripUnknown: true }), asyncHandler(async (req, res, next) => {
     const messageLimit = parseMessageLimit(req.body?.limit)
-    const partnerId = req.body?.partnerId
-    const before = req.body?.before
-
-    if (!partnerId) {
-        const error = new Error('partnerId is required')
-        error.status = 400
-        throw error
-    }
-
-    const currUserId = ObjectId.createFromHexString(req.user._id)
-    const partnerObjectId = ObjectId.createFromHexString(partnerId)
+    const currUserId = toObjectId(req.user._id, 'id')
+    const partnerObjectId = toObjectId(req.body.partnerId, 'partnerId')
 
     await assertMutualMatch(currUserId, partnerObjectId)
 
     const { messages, hasMore } = await fetchConversationMessages(
         currUserId,
         partnerObjectId,
-        { before, limit: messageLimit }
+        { before: req.body.before, limit: messageLimit }
     )
 
     res.send({ messages, hasMore })
 }))
 
-router.post('/sendMessage', asyncHandler(async (req, res, next) => {
-    const chat = new Chat({ ...req.body, from: req.user._id })
+router.post('/sendMessage', validate(sendMessageSchema, { stripUnknown: true }), asyncHandler(async (req, res, next) => {
+    const currUserId = toObjectId(req.user._id, 'id')
+    const partnerObjectId = toObjectId(req.body.to, 'to')
+    await assertMutualMatch(currUserId, partnerObjectId)
+
+    const chat = new Chat({
+        message: req.body.message,
+        to: partnerObjectId,
+        from: currUserId,
+        date: req.body.date || new Date(),
+    })
     const savedChat = await chat.save()
-
     const messagePayload = savedChat.toObject()
-    getIO().to(String(req.body.to)).emit('new_message', messagePayload)
 
-    await invalidateChatCache(String(req.user._id))
-    await invalidateChatCache(String(req.body.to))
+    try {
+        getIO().to(String(partnerObjectId)).emit('new_message', messagePayload)
+    } catch (err) {
+        req.log.error({ err }, 'failed to emit new_message')
+    }
+
+    await invalidateChatCache(String(currUserId))
+    await invalidateChatCache(String(partnerObjectId))
 
     res.send(savedChat)
 }))

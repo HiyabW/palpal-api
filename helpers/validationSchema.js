@@ -1,5 +1,9 @@
 const Joi = require('@hapi/joi')
 
+const objectId = Joi.string().pattern(/^[a-fA-F0-9]{24}$/).messages({
+    'string.pattern.base': 'Invalid id',
+})
+
 const authSchema = Joi.object({
     email: Joi.string().email().lowercase().required(),
     password: Joi.string().min(4).required(),
@@ -62,6 +66,35 @@ const createListingSchema = Joi.object(listingFieldsSchema)
 
 const updateListingSchema = Joi.object(listingFieldsSchema).min(1)
 
+const getUserSchema = Joi.object({
+    id: objectId.optional(),
+})
+
+const saveMatchSchema = Joi.object({
+    to: objectId.required(),
+    isAMatch: Joi.boolean().required(),
+})
+
+const matchPartnerSchema = Joi.object({
+    to: objectId.required(),
+})
+
+const getChatsSchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(100).optional(),
+})
+
+const getMessagesSchema = Joi.object({
+    partnerId: objectId.required(),
+    limit: Joi.number().integer().min(1).max(100).optional(),
+    before: Joi.date().optional(),
+})
+
+const sendMessageSchema = Joi.object({
+    to: objectId.required(),
+    message: Joi.string().trim().min(1).max(2000).required(),
+    date: Joi.date().optional(),
+})
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -69,4 +102,10 @@ module.exports = {
     surveySchema,
     createListingSchema,
     updateListingSchema,
+    getUserSchema,
+    saveMatchSchema,
+    matchPartnerSchema,
+    getChatsSchema,
+    getMessagesSchema,
+    sendMessageSchema,
 }

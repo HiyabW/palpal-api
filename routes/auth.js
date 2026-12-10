@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs')
 const createError = require('http-errors')
 const User = require('../models/userModels')
 const { registerSchema, loginSchema, surveySchema } = require('../helpers/validationSchema')
@@ -10,12 +11,23 @@ const rateLimit = require('express-rate-limit')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 
+const INVALID_PASSWORD_HASH = '$2b$10$GLptjUGYMNtH2g.24SmKZeFYMqfqeDQWd2Gk5abek8xHJkd3jwy3W'
+
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 5,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: { status: 429, message: 'Too many attempts, please try again in 15 minutes.' } }
+    handler: (req, res, next, options) => {
+        req.log?.warn({ path: req.originalUrl }, 'auth rate limit exceeded')
+        res.status(options.statusCode).send({
+            error: {
+                status: options.statusCode,
+                message: 'Too many attempts, please try again in 15 minutes.',
+                requestId: req.id,
+            },
+        })
+    },
 })
 
 async function touchLastActive(userId) {
@@ -63,9 +75,12 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res, next) => {
     const user = await User.findOne({ email: req.body.email })
-    if (!user) throw createError.NotFound('User Not Registered')
+    if (!user) {
+        await bcrypt.compare(req.body.password, INVALID_PASSWORD_HASH)
+        throw createError.Unauthorized('Invalid email or password')
+    }
     const isMatch = await user.isValidPassword(req.body.password)
-    if (!isMatch) throw createError.Unauthorized('Username/password not valid')
+    if (!isMatch) throw createError.Unauthorized('Invalid email or password')
 
     await touchLastActive(user._id)
 

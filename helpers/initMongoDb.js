@@ -1,28 +1,19 @@
 const mongoose = require('mongoose')
+const logger = require('./logger')
 
 mongoose.connect(process.env.MONGODB_URI)
-    .then(() => {
-        console.log('mongodb connected.')
-    })
     .catch((err) => {
-        console.log(err.message)
+        logger.error({ err }, 'mongodb connection failed')
     })
 
 mongoose.connection.on('connected', () => {
-    console.log('mongoose connected')
+    logger.info('mongodb connected')
 })
 
 mongoose.connection.on('error', (err) => {
-    console.log(err.message)
+    logger.error({ err }, 'mongodb connection error')
 })
 
-mongoose.connection.on('disconnect', () => {
-    console.log('mongoose disconnected')
+mongoose.connection.on('disconnected', () => {
+    logger.warn('mongodb disconnected')
 })
-
-
-// // if press ctrl-c, close connection before terminating program
-// process.on('SIGINT', async () => {
-//     await mongoose.connection.close()
-//     process.exit(0)
-// })

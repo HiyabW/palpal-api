@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const createError = require('http-errors')
 var Image = require('../models/imageModels');
 var User = require('../models/userModels')
 const asyncHandler = require('../helpers/asyncHandler')
@@ -17,9 +18,7 @@ router.post('/presignUpload', asyncHandler(async (req, res, next) => {
     const { contentType } = req.body
 
     if (!contentType) {
-        const error = new Error('contentType is required')
-        error.status = 400
-        throw error
+        throw createError.BadRequest('contentType is required')
     }
 
     const upload = await createPresignedUpload({
@@ -34,24 +33,18 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
     const images = req.body.images
 
     if (!Array.isArray(images) || images.length === 0) {
-        const error = new Error('images must be a non-empty array')
-        error.status = 400
-        throw error
+        throw createError.BadRequest('images must be a non-empty array')
     }
 
     for (let i = 0; i < images.length; ++i) {
         const imageUrl = images[i]
 
         if (typeof imageUrl !== 'string' || imageUrl.startsWith('data:')) {
-            const error = new Error('Images must be uploaded to object storage before saving')
-            error.status = 400
-            throw error
+            throw createError.BadRequest('Images must be uploaded to object storage before saving')
         }
 
         if (!isAllowedImageUrl(imageUrl)) {
-            const error = new Error('Image URL is not from the configured object storage bucket')
-            error.status = 400
-            throw error
+            throw createError.BadRequest('Image URL is not from the configured object storage bucket')
         }
 
         const image = new Image({ owner: req.user._id, image: imageUrl })
@@ -66,22 +59,16 @@ router.post('/deleteImage', asyncHandler(async (req, res, next) => {
     const userId = req.user._id.toString()
 
     if (!imageUrl || typeof imageUrl !== 'string') {
-        const error = new Error('imageUrl is required')
-        error.status = 400
-        throw error
+        throw createError.BadRequest('imageUrl is required')
     }
 
     if (!isAllowedImageUrl(imageUrl)) {
-        const error = new Error('Image URL is not from the configured object storage bucket')
-        error.status = 400
-        throw error
+        throw createError.BadRequest('Image URL is not from the configured object storage bucket')
     }
 
     const key = extractKeyFromUrl(imageUrl)
     if (!key || !isOwnedImageKey(userId, key)) {
-        const error = new Error('You can only delete your own profile images')
-        error.status = 403
-        throw error
+        throw createError.Forbidden('You can only delete your own profile images')
     }
 
     await deleteObject(key)
@@ -92,17 +79,23 @@ router.post('/deleteImage', asyncHandler(async (req, res, next) => {
 
 router.post('/deleteImages', asyncHandler(async (req, res, next) => {
     const user = await User.findOne({ _id: req.user._id })
+    if (!user) throw createError.NotFound('User not found')
+
     const existingImages = await Image.find({ owner: user._id })
 
     await Promise.all(existingImages.map(async (imageDoc) => {
         const key = extractKeyFromUrl(imageDoc.image)
-        if (key) {
+        if (!key) return
+
+        try {
             await deleteObject(key)
+        } catch (err) {
+            req.log.error({ err, key }, 'failed to delete stored image')
         }
     }))
 
     const deletedImagesResult = await Image.deleteMany({ owner: user._id })
-    console.log(deletedImagesResult)
+    req.log.info({ deletedCount: deletedImagesResult.deletedCount }, 'deleted profile images')
 
     res.send({ success: true })
 }));

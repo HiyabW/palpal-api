@@ -8,6 +8,7 @@ const {
     createListingSchema,
     updateListingSchema,
 } = require('../helpers/validationSchema')
+const { isObjectId } = require('../helpers/objectId')
 const {
     applyListingBody,
     assertCanPublish,
@@ -18,6 +19,7 @@ const {
 } = require('../helpers/listing')
 
 async function findListingById(listingId) {
+    if (!isObjectId(listingId)) throw createError.BadRequest('Invalid listing id')
     const listing = await Listing.findById(listingId)
     if (!listing) throw createError.NotFound('Listing not found')
     return listing

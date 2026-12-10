@@ -1,6 +1,7 @@
 const { Server } = require('socket.io')
 const { verifyAccessTokenString } = require('./jwtHelper')
 const { ACCESS_TOKEN_COOKIE } = require('./authCookies')
+const logger = require('./logger')
 
 let io = null
 
@@ -35,21 +36,40 @@ function initSocket(httpServer, corsOptions) {
 
             socket.userId = await verifyAccessTokenString(token)
             next()
-        } catch {
+        } catch (err) {
+            logger.debug({ err }, 'socket authentication failed')
             next(new Error('Unauthorized'))
         }
     })
 
+    io.engine.on('connection_error', (err) => {
+        logger.warn({ code: err.code, message: err.message }, 'socket connection error')
+    })
+
     io.on('connection', (socket) => {
         socket.join(String(socket.userId))
-        console.log(`socket connected: user ${socket.userId}`)
+        logger.info({ userId: socket.userId }, 'socket connected')
 
-        socket.on('disconnect', () => {
-            console.log(`socket disconnected: user ${socket.userId}`)
+        socket.on('error', (err) => {
+            logger.warn({ err, userId: socket.userId }, 'socket error')
+        })
+
+        socket.on('disconnect', (reason) => {
+            logger.info({ userId: socket.userId, reason }, 'socket disconnected')
         })
     })
 
     return io
+}
+
+function closeSocket() {
+    if (!io) return Promise.resolve()
+
+    const current = io
+    io = null
+    return new Promise((resolve) => {
+        current.close(() => resolve())
+    })
 }
 
 function getIO() {
@@ -59,4 +79,4 @@ function getIO() {
     return io
 }
 
-module.exports = { initSocket, getIO }
+module.exports = { initSocket, getIO, closeSocket }

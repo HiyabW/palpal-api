@@ -4,6 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "nodemon app.js",
+    "test": "node --test test/*.test.js",
     "seed": "node scripts/seed-swipe-users.js",
     "seed:swipe": "node scripts/seed-swipe-users.js",
     "seed:chat": "node scripts/seed-chat-users.js"

@@ -1,4 +1,5 @@
 const Redis = require('ioredis')
+const logger = require('./logger')
 
 const FEED_CACHE_TTL_SECONDS = 300
 const CHAT_CACHE_TTL_SECONDS = 300
@@ -9,7 +10,7 @@ let warnedMissingUrl = false
 function getRedisClient() {
     if (!process.env.REDIS_URL) {
         if (!warnedMissingUrl) {
-            console.log('[redis] REDIS_URL not set — caching disabled')
+            logger.warn('REDIS_URL not set — caching disabled')
             warnedMissingUrl = true
         }
         return null
@@ -23,11 +24,11 @@ function getRedisClient() {
         })
 
         client.on('error', (err) => {
-            console.error('[redis] connection error:', err.message)
+            logger.warn({ err }, 'redis connection error')
         })
 
         client.on('connect', () => {
-            console.log('[redis] connected')
+            logger.info('redis connected')
         })
     }
 
@@ -58,14 +59,14 @@ async function getCachedFeed(userId) {
         const payload = JSON.parse(cached)
         if (isEmptyFeedPayload(payload)) {
             await redis.del(key)
-            console.log(`[redis] feed cache STALE EMPTY discarded userId=${userId}`)
+            logger.debug({ userId }, 'feed cache stale empty discarded')
             return null
         }
 
-        console.log(`[redis] feed cache HIT userId=${userId}`)
+        logger.debug({ userId }, 'feed cache hit')
         return payload
     } catch (err) {
-        console.error('[redis] feed cache read failed:', err.message)
+        logger.warn({ err, userId }, 'feed cache read failed')
         return null
     }
 }
@@ -75,7 +76,7 @@ async function setCachedFeed(userId, payload) {
     if (!redis) return
 
     if (isEmptyFeedPayload(payload)) {
-        console.log(`[redis] feed cache SKIP SET empty payload userId=${userId}`)
+        logger.debug({ userId }, 'feed cache skip set empty payload')
         return
     }
 
@@ -90,9 +91,9 @@ async function setCachedFeed(userId, payload) {
             'EX',
             FEED_CACHE_TTL_SECONDS
         )
-        console.log(`[redis] feed cache SET userId=${userId} ttl=${FEED_CACHE_TTL_SECONDS}s`)
+        logger.debug({ userId, ttl: FEED_CACHE_TTL_SECONDS }, 'feed cache set')
     } catch (err) {
-        console.error('[redis] feed cache write failed:', err.message)
+        logger.warn({ err, userId }, 'feed cache write failed')
     }
 }
 
@@ -107,10 +108,10 @@ async function invalidateFeedCache(userId) {
 
         const deleted = await redis.del(feedCacheKey(userId))
         if (deleted) {
-            console.log(`[redis] feed cache invalidated userId=${userId}`)
+            logger.debug({ userId }, 'feed cache invalidated')
         }
     } catch (err) {
-        console.error('[redis] feed cache invalidation failed:', err.message)
+        logger.warn({ err, userId }, 'feed cache invalidation failed')
     }
 }
 
@@ -133,10 +134,10 @@ async function getCachedChats(userId, limit) {
         const parsed = JSON.parse(cached)
         if (parsed.limit !== limit) return null
 
-        console.log(`[redis] chat cache HIT userId=${userId}`)
+        logger.debug({ userId }, 'chat cache hit')
         return parsed.data
     } catch (err) {
-        console.error('[redis] chat cache read failed:', err.message)
+        logger.warn({ err, userId }, 'chat cache read failed')
         return null
     }
 }
@@ -156,9 +157,9 @@ async function setCachedChats(userId, limit, payload) {
             'EX',
             CHAT_CACHE_TTL_SECONDS
         )
-        console.log(`[redis] chat cache SET userId=${userId} ttl=${CHAT_CACHE_TTL_SECONDS}s`)
+        logger.debug({ userId, ttl: CHAT_CACHE_TTL_SECONDS }, 'chat cache set')
     } catch (err) {
-        console.error('[redis] chat cache write failed:', err.message)
+        logger.warn({ err, userId }, 'chat cache write failed')
     }
 }
 
@@ -173,16 +174,31 @@ async function invalidateChatCache(userId) {
 
         const deleted = await redis.del(chatCacheKey(userId))
         if (deleted) {
-            console.log(`[redis] chat cache invalidated userId=${userId}`)
+            logger.debug({ userId }, 'chat cache invalidated')
         }
     } catch (err) {
-        console.error('[redis] chat cache invalidation failed:', err.message)
+        logger.warn({ err, userId }, 'chat cache invalidation failed')
+    }
+}
+
+async function closeRedis() {
+    if (!client) return
+
+    const current = client
+    client = null
+
+    try {
+        await current.quit()
+    } catch (err) {
+        logger.warn({ err }, 'redis quit failed')
+        current.disconnect()
     }
 }
 
 module.exports = {
     FEED_CACHE_TTL_SECONDS,
     CHAT_CACHE_TTL_SECONDS,
+    closeRedis,
     feedCacheKey,
     chatCacheKey,
     isEmptyFeedPayload,

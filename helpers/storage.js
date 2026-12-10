@@ -80,6 +80,7 @@ function validateContentType(contentType) {
     if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
         const error = new Error('Unsupported image content type')
         error.status = 400
+        error.expose = true
         throw error
     }
 }

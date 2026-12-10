@@ -70,6 +70,44 @@ const spec = {
                 },
             },
         },
+        '/health': {
+            get: {
+                tags: ['Health'],
+                summary: 'Readiness',
+                description: 'Returns 200 when MongoDB is connected and 503 otherwise. Does not require authentication.',
+                security: [],
+                responses: {
+                    200: {
+                        description: 'MongoDB is connected',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        status: { type: 'string', example: 'ok' },
+                                        mongo: { type: 'string', example: 'up' },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    503: {
+                        description: 'MongoDB is not connected',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        status: { type: 'string', example: 'degraded' },
+                                        mongo: { type: 'string', example: 'down' },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
         '/auth/register': {
             post: {
                 tags: ['Auth'],
@@ -112,8 +150,7 @@ const spec = {
                 responses: {
                     200: json({ $ref: '#/components/schemas/LoginResponse' }),
                     400: errorResponse('Validation failed'),
-                    401: errorResponse('Username/password not valid'),
-                    404: errorResponse('User not registered'),
+                    401: errorResponse('Invalid email or password'),
                     429: errorResponse('Too many attempts'),
                 },
             },
@@ -204,7 +241,9 @@ const spec = {
                 },
                 responses: {
                     200: json({ $ref: '#/components/schemas/GetUserResponse' }),
+                    400: errorResponse('Invalid id'),
                     401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('User not found'),
                 },
             },
         },
@@ -240,7 +279,9 @@ const spec = {
                 },
                 responses: {
                     200: json({ $ref: '#/components/schemas/SaveMatchResponse' }),
+                    400: errorResponse('Invalid swipe'),
                     401: errorResponse('Missing or invalid access token'),
+                    409: errorResponse('Match already exists'),
                 },
             },
         },
@@ -259,6 +300,7 @@ const spec = {
                 },
                 responses: {
                     200: json({ $ref: '#/components/schemas/MatchFlagResponse' }),
+                    400: errorResponse('Invalid id'),
                     401: errorResponse('Missing or invalid access token'),
                 },
             },
@@ -282,6 +324,7 @@ const spec = {
                         { $ref: '#/components/schemas/MatchFlagResponse' },
                         { isAMatch: false }
                     ),
+                    400: errorResponse('Invalid id'),
                     401: errorResponse('Missing or invalid access token'),
                 },
             },
@@ -332,7 +375,7 @@ const spec = {
             post: {
                 tags: ['Chat'],
                 summary: 'Send a chat message',
-                description: '`from` is the authenticated user. The saved message is emitted as `new_message` to the recipient, and both users\' chat caches are cleared.',
+                description: '`from` is the authenticated user. The recipient must be a mutual match. The saved message is emitted as `new_message` to the recipient, and both users\' chat caches are cleared.',
                 security: bearerOrCookie,
                 requestBody: {
                     required: true,
@@ -344,7 +387,9 @@ const spec = {
                 },
                 responses: {
                     200: json({ $ref: '#/components/schemas/ChatMessage' }),
+                    400: errorResponse('Invalid message'),
                     401: errorResponse('Missing or invalid access token'),
+                    403: errorResponse('Not a mutual match'),
                 },
             },
         },
@@ -559,6 +604,7 @@ const spec = {
                         properties: {
                             status: { type: 'integer', example: 400 },
                             message: { type: 'string' },
+                            requestId: { type: 'string' },
                         },
                     },
                 },
