@@ -1,0 +1,134 @@
+# PATCH /auth/profile — design
+
+Date: 2026-12-10  
+Branch target: `padpal-v2`  
+Status: approved for spec review
+
+## Goal
+
+Give clients one authenticated edit endpoint for profile text, social links, and the desired set of profile photos, without breaking onboarding (`POST /auth/survey`) or the existing S3 upload flow (`POST /images/presignUpload`).
+
+## Decisions
+
+| Topic | Choice |
+|---|---|
+| Approach | New `PATCH /auth/profile` + shared field-update helper; keep survey |
+| Photo sync | Desired-set replace when `images` is present |
+| Socials | Add `instagram`, `tiktok`, `twitter` |
+| Survey | Remains onboarding path; no image sync; shares field-update helper |
+| Incremental image routes | Keep `/images/addImages`, `/deleteImage`, `/deleteImages` |
+
+## API
+
+### `PATCH /auth/profile`
+
+- Auth: same as survey (access token cookie or Bearer).
+- Validation: Joi object, `.min(1)` — at least one top-level key required.
+- Body (all keys optional except that constraint):
+  - Survey allowlist: `username`, `phone`, `name`, `age`, `gender`, `genderPreferences`, `agePreferences`, `budget`, `city`, `roomsMode`, `cleanlinessPreferences`, `guestPreferences`, `leaseType`, `petPreferences`, `smokerPreferences`, `bio`, `expectedMoveOut`, `hobbies`
+  - Socials: `instagram`, `tiktok`, `twitter` — strings; leading `@` stripped and trimmed; `null` or `""` clears the field
+  - `images`: `string[]` of public S3 profile URLs already uploaded via presign
+    - **omit** → do not touch photos
+    - **`[]`** → delete all tracked profile images for the user (Mongo + S3)
+    - **`[...]`** → sync Mongo (+ S3 deletes for removed URLs) to exactly that list; array order is the stored order
+
+### Response
+
+```json
+{
+  "isOnboarded": true,
+  "user": { "...profile fields without password..." },
+  "images": [{ "image": "https://...", "position": 0 }]
+}
+```
+
+### Unchanged
+
+- `POST /auth/survey` — onboarding / partial text prefs only (no `images` on this path; socials are written via PATCH only in this change)
+- `POST /images/presignUpload` — clients still upload bytes to S3 first, then pass `imageUrl`s into PATCH `images` (or the existing add/delete routes)
+- `POST /images/addImages` / `deleteImage` / `deleteImages` — remain for incremental or admin-style use
+
+## Data model
+
+### User
+
+Add optional string fields:
+
+- `instagram`
+- `tiktok`
+- `twitter`
+
+No uniqueness constraints on socials.
+
+### Image
+
+Add:
+
+- `position` — `Number`, required for new writes; used so desired-set order is stable and index `0` remains the practical PFP (`getChats` / feed consumers that take the first image).
+
+Index: `{ owner: 1, position: 1 }`.
+
+Legacy rows without `position`: first PATCH that includes `images` rewrites positions `0..n-1`. Until then, read paths that need order **sort by `_id` ascending** when `position` is missing.
+
+## Shared field-update helper
+
+Extract logic currently inline in `POST /auth/survey` into a reusable helper (e.g. `helpers/profileUpdate.js` or extend `helpers/onboarding.js`):
+
+1. Drop keys whose value is `undefined` (partial update).
+2. Normalize `username` via existing `normalizeUsername`; reject conflicts with **409**.
+3. Normalize socials when present (strip leading `@`, trim). Clears (`null` or `""`) are stored as **`null`** via `$set` so the field is explicit.
+4. Merge with existing user for `hasSlimOnboardingComplete`; set `isOnboarded: true` when complete.
+5. Set `lastActiveAt` to now.
+6. `$set` allowlisted fields only (never password/email from this path).
+
+`POST /auth/survey` calls this helper with survey-validated fields only.  
+`PATCH /auth/profile` calls this helper, then runs image sync if `images` was present.
+
+## Image desired-set algorithm
+
+When `req.body.images` is present (including `[]`):
+
+1. Validate every entry is a string, not `data:`, passes `isAllowedImageUrl`, and `isOwnedImageKey` for `req.user._id`. Else **400** / **403**.
+2. Reject duplicate URLs in the array → **400**.
+3. Load current `Image` docs for the user.
+4. **Removed** (in DB, not in desired set): `deleteObject(key)` then delete Mongo doc. If S3 delete throws, log and still remove the Mongo doc so the profile does not keep a URL the client asked to drop; do not fail the whole request solely for that S3 error.
+5. **Added** (in desired set, not in DB): insert `Image` with `owner` + `image`.
+6. **Positions**: for each URL in desired-set order, set `position` to `0..n-1` (update existing docs and new docs).
+7. Orphan S3 objects never recorded in Mongo remain untouched (same as today).
+
+Profile `$set` / Image writes failing after validation → **500**.
+
+## Errors
+
+| Condition | Status |
+|---|---|
+| Empty body / Joi failure | 400 |
+| Bad or non-bucket image URL | 400 |
+| Image key not owned by caller | 403 |
+| Duplicate URLs in `images` | 400 |
+| Username taken | 409 |
+| User not found | 404 |
+| Auth missing/invalid | 401 |
+
+## Testing
+
+- PATCH text-only: fields update; images unchanged
+- Socials: `@foo` → stored without `@`; `null`/`""` clears
+- `images` add / reorder (positions) / remove (Mongo + S3 delete invoked) / `[]` clears all
+- Foreign or non-bucket URL rejected
+- Username conflict → 409; empty body → 400
+- Survey still updates allowlisted fields + onboarding via shared helper with no image side effects
+
+## Docs / rollout
+
+- Document `PATCH /auth/profile` in `docs/openapi.js` and add `rest.http` examples
+- Ship on `padpal-v2`
+- Clients: onboard via survey; upload via presign; edit screen calls PATCH with the full remaining URL list
+- No data migration required beyond new optional fields; `position` backfilled on first desired-set sync
+
+## Out of scope
+
+- Changing how listing photos are stored
+- Deleting orphan S3 keys not present in Mongo
+- Removing `/images/addImages` or survey
+- Frontend / mobile UI work
