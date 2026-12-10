@@ -1,3 +1,5 @@
+require('../helpers/nodeCompat')
+
 let app
 
 try {
