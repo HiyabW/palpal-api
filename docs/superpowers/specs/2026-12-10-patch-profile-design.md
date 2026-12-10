@@ -116,7 +116,20 @@ Profile `$set` / Image writes failing after validation → **500**.
 
 ## Docs / rollout
 
-- Document `PATCH /auth/profile` in `docs/openapi.js` and add `rest.http` examples
+### Swagger / OpenAPI (required)
+
+Update `docs/openapi.js` (this repo’s Swagger source) in the same implementation PR:
+
+- Add path `PATCH /auth/profile` with summary, description (partial update; `images` desired-set semantics; omit vs `[]`), security, request body schema, and responses (`200`, `400`, `401`, `403`, `404`, `409`)
+- Add/extend component schemas: e.g. `ProfilePatchRequest` (survey fields + socials + optional `images` string array), `ProfilePatchResponse` (`isOnboarded`, `user` without password, `images` with `position`)
+- Ensure `Image` / profile image schemas expose `position` where images are returned
+- Update any existing copy that says profile edits only go through `POST /auth/survey` or photo changes only through `/images/*` (e.g. account-settings / change-password descriptions) so they point at `PATCH /auth/profile` for edit-profile + desired-set photos
+- Keep survey docs as onboarding; note that survey does not accept the `images` desired-set
+
+Also add `rest.http` examples for `PATCH /auth/profile`.
+
+### Ship
+
 - Ship on `padpal-v2`
 - Clients: onboard via survey; upload via presign; edit screen calls PATCH with the full remaining URL list
 - No User-field migration; Image `position` backfilled on first desired-set sync
