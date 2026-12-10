@@ -8,6 +8,8 @@ const {
     surveySchema,
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
+    changePasswordSchema,
+    deleteAccountSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
@@ -17,6 +19,7 @@ const {
     normalizePhoneDigits,
     sendPhoneVerification,
 } = require('../helpers/phoneVerify')
+const { deleteAccountData } = require('../helpers/deleteAccount')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -234,6 +237,56 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
 
     res.send({ ok: true })
 }))
+
+router.post(
+    '/changePassword',
+    verifyAccessToken,
+    authLimiter,
+    validate(changePasswordSchema),
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+
+        const isMatch = await user.isValidPassword(req.body.currentPassword)
+        if (!isMatch) throw createError.Unauthorized('Current password is incorrect')
+
+        user.password = req.body.newPassword
+        user.lastActiveAt = new Date()
+        await user.save()
+
+        res.send({
+            ok: true,
+            message: 'Password updated.',
+        })
+    })
+)
+
+router.post(
+    '/deleteAccount',
+    verifyAccessToken,
+    authLimiter,
+    validate(deleteAccountSchema),
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+
+        if (req.body.password) {
+            const isMatch = await user.isValidPassword(req.body.password)
+            if (!isMatch) throw createError.Unauthorized('Password is incorrect')
+        }
+
+        const result = await deleteAccountData(user._id)
+        if (!result.deletedCount) {
+            throw createError.NotFound('User not found')
+        }
+
+        clearAuthCookies(res)
+        res.send({
+            ok: true,
+            message: 'Account deleted.',
+        })
+    })
+)
 
 router.delete('/logout', asyncHandler(async (req, res) => {
     clearAuthCookies(res)

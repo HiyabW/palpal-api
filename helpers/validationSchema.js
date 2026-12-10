@@ -54,6 +54,23 @@ const surveySchema = Joi.object({
     hobbies: Joi.array().items(Joi.string()).optional(),
 }).min(1)
 
+const changePasswordSchema = Joi.object({
+    currentPassword: Joi.string().min(4).required(),
+    newPassword: Joi.string().min(4).required(),
+}).custom((value, helpers) => {
+    if (value.currentPassword === value.newPassword) {
+        return helpers.error('any.invalid')
+    }
+    return value
+}).messages({
+    'any.invalid': 'New password must be different from the current password',
+})
+
+const deleteAccountSchema = Joi.object({
+    password: Joi.string().min(4).optional(),
+    confirm: Joi.boolean().optional(),
+}).unknown(false)
+
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
     neighborhood: Joi.string().trim().allow('').optional(),
@@ -126,6 +143,8 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    changePasswordSchema,
+    deleteAccountSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,

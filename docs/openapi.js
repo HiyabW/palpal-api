@@ -185,6 +185,63 @@ const spec = {
                 },
             },
         },
+        '/auth/changePassword': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Change password (profile settings)',
+                description:
+                    'Requires the current password. Rate limited like other auth writes. Profile preference updates continue to use `POST /auth/survey`; photo add/delete use `/images/*`.',
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ChangePasswordRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Password updated.' }
+                    ),
+                    400: errorResponse('Validation failed'),
+                    401: errorResponse('Current password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
+        '/auth/deleteAccount': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Delete account and purge related data',
+                description: [
+                    'Hard-deletes the authenticated user and cascades profile images (S3 + DB),',
+                    'matches, chats, conversations, listings they created, listing membership,',
+                    'blocks, and reports. Clears auth cookies on success.',
+                    'Optional `password` re-confirms ownership when the settings UI sends it.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/DeleteAccountRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/MessageOkResponse' },
+                        { ok: true, message: 'Account deleted.' }
+                    ),
+                    401: errorResponse('Password is incorrect'),
+                    404: errorResponse('User not found'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
         '/feed/getUser': {
             post: {
                 tags: ['Feed'],
@@ -566,6 +623,32 @@ const spec = {
             OkResponse: {
                 type: 'object',
                 properties: { ok: { type: 'boolean', example: true } },
+            },
+            MessageOkResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string' },
+                },
+            },
+            ChangePasswordRequest: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword'],
+                properties: {
+                    currentPassword: { type: 'string', minLength: 4 },
+                    newPassword: { type: 'string', minLength: 4 },
+                },
+            },
+            DeleteAccountRequest: {
+                type: 'object',
+                properties: {
+                    password: {
+                        type: 'string',
+                        minLength: 4,
+                        description: 'Optional re-confirmation of the current password',
+                    },
+                    confirm: { type: 'boolean' },
+                },
             },
             SuccessResponse: {
                 type: 'object',
