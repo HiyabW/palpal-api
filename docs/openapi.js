@@ -418,6 +418,31 @@ const spec = {
                 },
             },
         },
+        '/images/reorder': {
+            post: {
+                tags: ['Images'],
+                summary: 'Reorder profile photos',
+                description: [
+                    'Persists display order without deleting S3 objects.',
+                    'Send either `imageIds` or `images` (URLs) containing every owned photo exactly once.',
+                    '`POST /feed/getUser`, feed image maps, and chat `pfp` (first image) respect `order`.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/ReorderImagesRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ $ref: '#/components/schemas/ReorderImagesResponse' }),
+                    400: errorResponse('Must include every owned image exactly once'),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
         '/images/deleteImages': {
             post: {
                 tags: ['Images'],
@@ -718,6 +743,36 @@ const spec = {
                     _id: objectId,
                     owner: objectId,
                     image: { type: 'string', format: 'uri' },
+                    order: {
+                        type: 'integer',
+                        minimum: 0,
+                        description: 'Display order; 0 is primary / chat pfp',
+                    },
+                },
+            },
+            ReorderImagesRequest: {
+                type: 'object',
+                properties: {
+                    imageIds: {
+                        type: 'array',
+                        minItems: 1,
+                        items: objectId,
+                    },
+                    images: {
+                        type: 'array',
+                        minItems: 1,
+                        items: { type: 'string', format: 'uri' },
+                    },
+                },
+            },
+            ReorderImagesResponse: {
+                type: 'object',
+                properties: {
+                    success: { type: 'boolean' },
+                    images: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Image' },
+                    },
                 },
             },
             GetUserResponse: {

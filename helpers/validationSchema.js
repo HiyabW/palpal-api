@@ -119,6 +119,16 @@ const blockSchema = Joi.object({
 
 const unblockSchema = blockSchema
 
+const reorderImagesSchema = Joi.object({
+    imageIds: Joi.array().items(objectIdString).min(1).optional(),
+    images: Joi.array().items(Joi.string().uri()).min(1).optional(),
+})
+    .xor('imageIds', 'images')
+    .messages({
+        'object.missing': 'Provide ordered imageIds or images URLs',
+        'object.xor': 'Provide either imageIds or images, not both',
+    })
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -126,6 +136,7 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    reorderImagesSchema,
     createListingSchema,
     updateListingSchema,
     inviteListingSchema,

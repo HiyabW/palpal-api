@@ -304,3 +304,10 @@ Content-Type: application/json
 {
     "blockedUserId": "USER_ID_HERE"
 }
+### Reorder profile images (KAN-69)
+POST http://localhost:3007/images/reorder
+Content-Type: application/json
+
+{
+    "imageIds": ["IMAGE_ID_1", "IMAGE_ID_2", "IMAGE_ID_3"]
+}
