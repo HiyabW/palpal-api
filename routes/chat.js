@@ -2,6 +2,7 @@ const express = require('express')
 const router = express.Router()
 const createError = require('http-errors')
 const Chat = require('../models/chatModels')
+const ChatReadState = require('../models/chatReadStateModels')
 const User = require('../models/userModels')
 const Match = require('../models/matchModels')
 const Conversation = require('../models/conversationModels')
@@ -129,12 +130,30 @@ async function fetchGroupMessages(conversationId, { before, limit }) {
     }
 }
 
+async function countUnreadDirect(currUserId, partnerId, lastReadAt) {
+    const query = {
+        from: partnerId,
+        to: currUserId,
+        conversationId: { $exists: false },
+    }
+    if (lastReadAt) {
+        query.date = { $gt: lastReadAt }
+    }
+    return Chat.countDocuments(query)
+}
+
 async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
     const blockedUserIds = new Set(await getBlockedUserIds(currUserId))
     const visibleMatches = mutualMatches.filter(
         (id) => !blockedUserIds.has(String(id))
     )
+
+    const readStates = await ChatReadState.find({ userId: currUserId }).lean()
+    const lastReadByPartner = {}
+    for (const state of readStates) {
+        lastReadByPartner[String(state.partnerId)] = state.lastReadAt
+    }
 
     const messages = {}
     for (let i = 0; i < visibleMatches.length; ++i) {
@@ -148,8 +167,19 @@ async function buildChatsPayload(currUserId, messageLimit) {
         const name = user?.name
         const userImageArray = await listProfileImages(visibleMatches[i])
         const pfp = userImageArray[0]?.image
+        const lastReadAt = lastReadByPartner[String(id)]
+        const unreadCount = await countUnreadDirect(currUserId, id, lastReadAt)
+        const hasUnread = unreadCount > 0
 
-        messages[visibleMatches[i]] = { name, id, pfp, sortedMessages, hasMore }
+        messages[visibleMatches[i]] = {
+            name,
+            id,
+            pfp,
+            sortedMessages,
+            hasMore,
+            hasUnread,
+            unreadCount,
+        }
     }
 
     const groupConversations = await Conversation.find({
@@ -285,5 +315,31 @@ router.post(
         res.send(chat)
     })
 )
+
+router.post('/markRead', asyncHandler(async (req, res) => {
+    const { partnerId } = req.body || {}
+    if (
+        typeof partnerId !== 'string' ||
+        !ObjectId.isValid(partnerId) ||
+        partnerId.length !== 24
+    ) {
+        throw createError.BadRequest('partnerId must be a valid user id')
+    }
+
+    const currUserId = ObjectId.createFromHexString(req.user._id)
+    const partnerObjectId = ObjectId.createFromHexString(partnerId)
+    await assertMutualMatch(currUserId, partnerObjectId)
+
+    const lastReadAt = new Date()
+    await ChatReadState.findOneAndUpdate(
+        { userId: currUserId, partnerId: partnerObjectId },
+        { $set: { lastReadAt } },
+        { upsert: true, new: true }
+    )
+
+    await invalidateChatCache(String(req.user._id))
+
+    res.send({ partnerId, lastReadAt, hasUnread: false, unreadCount: 0 })
+}))
 
 module.exports = router
