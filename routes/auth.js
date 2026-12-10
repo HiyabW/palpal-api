@@ -6,6 +6,7 @@ const {
     registerSchema,
     loginSchema,
     surveySchema,
+    verifyIdentitySchema,
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     changePasswordSchema,
@@ -67,6 +68,8 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             isOnboarded: user.isOnboarded,
             prompts: user.prompts || [],
             isVerified: Boolean(user.isVerified),
+            identityVerifiedAt: user.identityVerifiedAt || null,
+            verificationStatus: user.isVerified ? 'complete' : 'incomplete',
             instagram: user.instagram || '',
             twitter: user.twitter || '',
             tiktok: user.tiktok || '',
@@ -436,6 +439,49 @@ router.post(
             ok: true,
             email: nextEmail,
             message: 'Email updated.',
+        })
+    })
+)
+
+
+router.post(
+    '/verifyIdentity',
+    verifyAccessToken,
+    authLimiter,
+    validate(verifyIdentitySchema),
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+
+        if (user.isVerified) {
+            return res.send({
+                ok: true,
+                isVerified: true,
+                identityVerifiedAt: user.identityVerifiedAt || null,
+                verificationStatus: 'complete',
+                message: 'Identity already verified.',
+            })
+        }
+
+        const identityVerifiedAt = new Date()
+        await User.updateOne(
+            { _id: user._id },
+            {
+                $set: {
+                    isVerified: true,
+                    identityVerifiedAt,
+                    lastActiveAt: new Date(),
+                },
+            }
+        )
+
+        res.send({
+            ok: true,
+            isVerified: true,
+            identityVerifiedAt,
+            verificationStatus: 'complete',
+            source: req.body.source || 'settings',
+            message: 'Identity verified.',
         })
     })
 )

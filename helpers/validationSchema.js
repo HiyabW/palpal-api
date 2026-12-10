@@ -96,6 +96,13 @@ const confirmEmailChangeSchema = Joi.object({
     token: Joi.string().trim().min(16).required(),
 })
 
+
+const verifyIdentitySchema = Joi.object({
+    // Client-side FaceID (face-api.js) reports success; server only flips status after this call.
+    success: Joi.boolean().valid(true).required(),
+    source: Joi.string().valid('settings', 'survey', 'faceid').default('settings'),
+}).unknown(false)
+
 const listingFieldsSchema = {
     address: Joi.string().trim().allow('').optional(),
     neighborhood: Joi.string().trim().allow('').optional(),
@@ -178,6 +185,7 @@ module.exports = {
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,
+    verifyIdentitySchema,
     changePasswordSchema,
     deleteAccountSchema,
     changeEmailSchema,

@@ -317,6 +317,41 @@ const spec = {
                 },
             },
         },
+
+        '/auth/verifyIdentity': {
+            post: {
+                tags: ['Auth'],
+                summary: 'Complete FaceID / identity verification',
+                description: [
+                    'Called after the client-side FaceID check succeeds (survey or profile settings).',
+                    'Sets `isVerified=true` and `identityVerifiedAt`. Status is also returned on `GET /auth/me`',
+                    'and on `POST /feed/getUser` for the blue-! settings badge.',
+                ].join(' '),
+                security: bearerOrCookie,
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/VerifyIdentityRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    200: json(
+                        { $ref: '#/components/schemas/VerifyIdentityResponse' },
+                        {
+                            ok: true,
+                            isVerified: true,
+                            verificationStatus: 'complete',
+                            message: 'Identity verified.',
+                        }
+                    ),
+                    400: errorResponse('success must be true'),
+                    401: errorResponse('Missing or invalid access token'),
+                    429: errorResponse('Too many attempts'),
+                },
+            },
+        },
         '/feed/getUser': {
             post: {
                 tags: ['Feed'],
@@ -846,7 +881,20 @@ const spec = {
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
-                    isVerified: { type: 'boolean' },
+                    isVerified: {
+                        type: 'boolean',
+                        description: 'True after FaceID / identity verification completes',
+                    },
+                    identityVerifiedAt: {
+                        type: 'string',
+                        format: 'date-time',
+                        nullable: true,
+                    },
+                    verificationStatus: {
+                        type: 'string',
+                        enum: ['incomplete', 'complete'],
+                        description: 'Convenience field for the settings blue-! badge',
+                    },
                     instagram: { type: 'string', example: 'https://instagram.com/demo.padpal' },
                     twitter: { type: 'string', example: 'https://x.com/demo_padpal' },
                     tiktok: { type: 'string', example: 'https://www.tiktok.com/@demo.padpal' },
@@ -854,6 +902,34 @@ const spec = {
                         type: 'array',
                         items: { $ref: '#/components/schemas/PromptAnswer' },
                     },
+                },
+            },
+
+            VerifyIdentityRequest: {
+                type: 'object',
+                required: ['success'],
+                properties: {
+                    success: {
+                        type: 'boolean',
+                        enum: [true],
+                        description: 'Must be true after client FaceID match succeeds',
+                    },
+                    source: {
+                        type: 'string',
+                        enum: ['settings', 'survey', 'faceid'],
+                        default: 'settings',
+                    },
+                },
+            },
+            VerifyIdentityResponse: {
+                type: 'object',
+                properties: {
+                    ok: { type: 'boolean' },
+                    isVerified: { type: 'boolean' },
+                    identityVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
+                    verificationStatus: { type: 'string', enum: ['incomplete', 'complete'] },
+                    source: { type: 'string' },
+                    message: { type: 'string' },
                 },
             },
             MeResponse: {
