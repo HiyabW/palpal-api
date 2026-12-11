@@ -2,14 +2,14 @@ const REQUIRED_SIGNUP_PROMPT_ID = 'hear-me-out'
 
 /**
  * Server-owned catalog of prepicked funny profile prompts.
- * Signup requires the one marked `required`; settings can answer the rest.
+ * Signup / settings need any one answered catalog prompt (KAN-123).
  */
 const PROMPT_CATALOG = [
     {
         id: REQUIRED_SIGNUP_PROMPT_ID,
         emoji: '🌶️',
         prompt: 'My biggest hear me out...',
-        required: true,
+        required: false,
     },
     {
         id: 'home-vibe',
@@ -39,8 +39,12 @@ const PROMPT_CATALOG = [
 
 const MAX_PROMPTS = PROMPT_CATALOG.length
 
+/** Default catalog entry for seeds / fallbacks (not a hard requirement). */
 function getRequiredSignupPrompt() {
-    return PROMPT_CATALOG.find((entry) => entry.required)
+    return (
+        PROMPT_CATALOG.find((entry) => entry.id === REQUIRED_SIGNUP_PROMPT_ID) ||
+        PROMPT_CATALOG[0]
+    )
 }
 
 function findCatalogEntry(promptOrId) {
@@ -53,18 +57,14 @@ function findCatalogEntry(promptOrId) {
     )
 }
 
+/** True when the user has at least one non-empty answer from the catalog. */
 function hasRequiredSignupPrompt(user) {
     if (!user || !Array.isArray(user.prompts) || user.prompts.length === 0) {
         return false
     }
-    const required = getRequiredSignupPrompt()
     return user.prompts.some((entry) => {
         if (!entry || !String(entry.answer || '').trim()) return false
-        return (
-            entry.id === required.id ||
-            entry.prompt === required.prompt ||
-            findCatalogEntry(entry.prompt)?.id === required.id
-        )
+        return Boolean(findCatalogEntry(entry.id) || findCatalogEntry(entry.prompt))
     })
 }
 
