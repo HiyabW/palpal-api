@@ -1,15 +1,24 @@
 const {
   REQUIRED_SIGNUP_PROMPT,
+  SEED_USER_COUNT,
   SEED_PINTEREST_BOARD_URLS,
   seedProfiles,
   buildSeedPrompts,
   buildSeedSocials,
   seedIsVerified,
+  seedPhotoCount,
   selectSeedEmailsForPinterest,
   pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
 
 describe('seed prompts + verification', () => {
+  test('seeds exactly 100 profiles', () => {
+    expect(SEED_USER_COUNT).toBe(100)
+    expect(seedProfiles).toHaveLength(100)
+    const emails = new Set(seedProfiles.map((profile) => profile.email))
+    expect(emails.size).toBe(100)
+  })
+
   test('every seed profile has the required signup fun prompt', () => {
     expect(seedProfiles.length).toBeGreaterThan(0)
 
@@ -28,6 +37,29 @@ describe('seed prompts + verification', () => {
     const email = 'seed.gina@padpal.dev'
     expect(buildSeedPrompts(email)).toEqual(buildSeedPrompts(email))
     expect(buildSeedPrompts(email)[0].prompt).toBe(REQUIRED_SIGNUP_PROMPT.prompt)
+  })
+
+  test('prompt answers vary between 1 and 3 across seed users', () => {
+    const counts = new Set(seedProfiles.map((profile) => profile.prompts.length))
+    expect(counts.has(1)).toBe(true)
+    expect(counts.has(2)).toBe(true)
+    expect(counts.has(3)).toBe(true)
+    for (const profile of seedProfiles) {
+      expect(profile.prompts.length).toBeGreaterThanOrEqual(1)
+      expect(profile.prompts.length).toBeLessThanOrEqual(3)
+      const ids = profile.prompts.map((entry) => entry.id)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
+  })
+
+  test('photo counts are only 1 or 3, with both present', () => {
+    const counts = seedProfiles.map((profile) => profile.images.length)
+    expect(counts.every((count) => count === 1 || count === 3)).toBe(true)
+    expect(counts.includes(1)).toBe(true)
+    expect(counts.includes(3)).toBe(true)
+    expect(seedPhotoCount('seed.gina@padpal.dev')).toBe(
+      seedPhotoCount('seed.gina@padpal.dev')
+    )
   })
 
   test('isVerified defaults randomly across seed users (boolean, mixed)', () => {
@@ -50,6 +82,13 @@ describe('seed prompts + verification', () => {
     )
     expect(buildSeedSocials('seed.gina@padpal.dev').instagram).toContain('gina')
     expect(buildSeedSocials('seed.gina@padpal.dev').tiktok).toContain('gina')
+  })
+
+  test('twitter presence is mixed across seed users', () => {
+    const withTwitter = seedProfiles.filter((profile) => profile.twitter)
+    const withoutTwitter = seedProfiles.filter((profile) => !profile.twitter)
+    expect(withTwitter.length).toBeGreaterThan(0)
+    expect(withoutTwitter.length).toBeGreaterThan(0)
   })
 
   test('~80% of seed users get a deterministic Pinterest board from the pool', () => {
