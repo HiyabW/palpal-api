@@ -70,6 +70,7 @@ const surveySchema = Joi.object({
         .optional(),
     createdAt: Joi.date().optional(),
     joinedAt: Joi.date().optional(),
+    verifiedOnly: Joi.boolean().optional(),
 }).min(1)
 
 const profilePatchSchema = surveySchema.keys({

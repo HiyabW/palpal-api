@@ -100,6 +100,7 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             isOnboarded: user.isOnboarded,
             prompts: user.prompts || [],
             isVerified: Boolean(user.isVerified),
+            verifiedOnly: user.verifiedOnly === true,
             identityVerifiedAt: user.identityVerifiedAt || null,
             verificationStatus: user.isVerified ? 'complete' : 'incomplete',
             instagram: user.instagram || '',

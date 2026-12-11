@@ -314,6 +314,11 @@ function buildScoreExpression(currUser) {
     }
 }
 
+function verifiedMatchFilter(currUser) {
+    if (currUser?.verifiedOnly !== true) return {}
+    return { isVerified: true }
+}
+
 function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
     const currUserId = currUser._id
@@ -326,6 +331,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
         email: { $ne: currUser.email },
         ...moveInMatchFilter(currUser, today),
         ...ageMatchFilter(currUser, today),
+        ...verifiedMatchFilter(currUser),
     }
     const firstStage = point
         ? {
@@ -448,6 +454,7 @@ module.exports = {
     EXCLUDED_USER_ID,
     ageMatchFilter,
     buildFeedPipeline,
+    verifiedMatchFilter,
     computeScore,
     formatFeedResponse,
     getAge,
