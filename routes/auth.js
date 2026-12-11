@@ -106,8 +106,22 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             instagram: user.instagram || '',
             twitter: user.twitter || '',
             tiktok: user.tiktok || '',
+            theme: user.theme === 'light' ? 'light' : 'dark',
         },
     })
+}))
+
+router.post('/theme', verifyAccessToken, asyncHandler(async (req, res) => {
+    const theme = req.body?.theme
+    if (theme !== 'dark' && theme !== 'light') {
+        throw createError.BadRequest('Theme must be dark or light')
+    }
+    const updated = await User.updateOne(
+        { _id: req.user._id },
+        { $set: { theme, lastActiveAt: new Date() } }
+    )
+    if (!updated.matchedCount) throw createError.NotFound('User not found')
+    res.send({ theme })
 }))
 
 router.post(
