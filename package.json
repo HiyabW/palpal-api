@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "start": "nodemon app.js"
+    "start": "nodemon app.js",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "",
@@ -31,6 +32,8 @@
     "redis-commander": "^0.8.0"
   },
   "devDependencies": {
+    "eslint": "^8.57.1",
+    "eslint-plugin-security": "^4.2.1",
     "mkdirp": "^3.0.1"
   }
 }
