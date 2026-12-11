@@ -1,9 +1,12 @@
 const {
   REQUIRED_SIGNUP_PROMPT,
+  SEED_PINTEREST_BOARD_URLS,
   seedProfiles,
   buildSeedPrompts,
   buildSeedSocials,
   seedIsVerified,
+  selectSeedEmailsForPinterest,
+  pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
 
 describe('seed prompts + verification', () => {
@@ -47,5 +50,25 @@ describe('seed prompts + verification', () => {
     )
     expect(buildSeedSocials('seed.gina@padpal.dev').instagram).toContain('gina')
     expect(buildSeedSocials('seed.gina@padpal.dev').tiktok).toContain('gina')
+  })
+
+  test('~80% of seed users get a deterministic Pinterest board from the pool', () => {
+    const emails = seedProfiles.map((profile) => profile.email)
+    const selected = selectSeedEmailsForPinterest(emails)
+    expect(selected.size).toBe(Math.round(emails.length * 0.8))
+    expect(selectSeedEmailsForPinterest(emails)).toEqual(selected)
+
+    const boards = new Set()
+    for (const email of emails) {
+      const url = pickSeedPinterestBoardUrl(email, selected)
+      if (selected.has(email)) {
+        expect(SEED_PINTEREST_BOARD_URLS).toContain(url)
+        expect(pickSeedPinterestBoardUrl(email, selected)).toBe(url)
+        boards.add(url)
+      } else {
+        expect(url).toBeNull()
+      }
+    }
+    expect(boards.size).toBeGreaterThan(1)
   })
 })
