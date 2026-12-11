@@ -2,6 +2,10 @@ const request = require('supertest')
 const { app } = require('../app')
 const User = require('../models/userModels')
 const {
+    setInstagramProfileFetch,
+    setSocialLookupFetch,
+} = require('../helpers/socialHandleLookup')
+const {
     authHeader,
     clearDb,
     registerAndLogin,
@@ -22,6 +26,39 @@ describe('KAN-144 identity-verified social handles', () => {
 
     beforeEach(async () => {
         await clearDb()
+        setInstagramProfileFetch(async (handle) => ({
+            providerUserId: `ig:${handle}`,
+            handle,
+            biography: '',
+            isPrivate: false,
+            media: [],
+        }))
+        setSocialLookupFetch(async (url) => {
+            const href = String(url)
+            if (href.includes('x.com/')) {
+                const handle = decodeURIComponent(href.split('x.com/')[1] || '').toLowerCase()
+                if (!handle || handle.includes('missing') || handle.includes('fake')) {
+                    return { ok: false, status: 404, json: async () => ({}) }
+                }
+                return { ok: true, status: 200, json: async () => ({}) }
+            }
+            if (href.includes('tiktok.com/oembed')) {
+                if (href.includes('missing') || href.includes('fake')) {
+                    return { ok: false, status: 400, json: async () => ({}) }
+                }
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ author_name: 'PadPal', title: 'ok' }),
+                }
+            }
+            return { ok: true, status: 200, json: async () => ({}) }
+        })
+    })
+
+    afterEach(() => {
+        setInstagramProfileFetch(null)
+        setSocialLookupFetch(null)
     })
 
     async function verifiedUser(overrides = {}) {
@@ -40,7 +77,7 @@ describe('KAN-144 identity-verified social handles', () => {
         expect(res.body.error.message).toMatch(/identity/i)
     })
 
-    test('availability returns true for a free handle when verified', async () => {
+    test('availability returns true for a free real handle when verified', async () => {
         const user = await verifiedUser()
         const res = await request(app)
             .get('/auth/social/twitter/handle/available')
@@ -52,6 +89,16 @@ describe('KAN-144 identity-verified social handles', () => {
             handle: 'padpal_x',
             provider: 'twitter',
         })
+    })
+
+    test('availability rejects a handle that does not exist on the platform', async () => {
+        const user = await verifiedUser()
+        const res = await request(app)
+            .get('/auth/social/twitter/handle/available')
+            .query({ handle: 'missing_x' })
+            .set(authHeader(user.accessToken))
+            .expect(404)
+        expect(res.body.error.message).toMatch(/could not find/i)
     })
 
     test('saving a handle links the profile URL for a verified user', async () => {
@@ -75,6 +122,16 @@ describe('KAN-144 identity-verified social handles', () => {
         )
     })
 
+    test('refuses saving a nonexistent TikTok handle', async () => {
+        const user = await verifiedUser()
+        const res = await request(app)
+            .put('/auth/social/tiktok/handle')
+            .set(authHeader(user.accessToken))
+            .send({ handle: 'fake.missing' })
+            .expect(404)
+        expect(res.body.error.message).toMatch(/could not find/i)
+    })
+
     test('refuses a handle already claimed by another user', async () => {
         const first = await verifiedUser()
         const second = await verifiedUser({ email: 'second@test.com' })
@@ -90,6 +147,7 @@ describe('KAN-144 identity-verified social handles', () => {
             .set(authHeader(second.accessToken))
             .expect(200)
         expect(available.body.available).toBe(false)
+        expect(available.body.reason).toBe('taken')
 
         const res = await request(app)
             .put('/auth/social/twitter/handle')
