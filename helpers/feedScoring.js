@@ -35,6 +35,46 @@ function getAge(today, birthday) {
     return age
 }
 
+function subtractLocalYears(today, years) {
+    const year = today.getFullYear() - years
+    const month = today.getMonth()
+    const day = today.getDate()
+    const shifted = new Date(year, month, day)
+    if (shifted.getMonth() !== month) {
+        return new Date(year, month + 1, 0)
+    }
+    return shifted
+}
+
+function startOfLocalDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function endOfLocalDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999)
+}
+
+/**
+ * Hard feed cut. Birthdays outside this window are a different age than
+ * `agePreferences`, using the same calendar math as `getAge`.
+ */
+function ageMatchFilter(currUser, today = new Date()) {
+    const range = Array.isArray(currUser?.agePreferences) ? currUser.agePreferences[0] : null
+    const min = Number(range?.min)
+    const max = Number(range?.max)
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return {}
+
+    const oldestIncluded = subtractLocalYears(today, max + 1)
+    oldestIncluded.setDate(oldestIncluded.getDate() + 1)
+
+    return {
+        age: {
+            $gte: startOfLocalDay(oldestIncluded),
+            $lte: endOfLocalDay(subtractLocalYears(today, min)),
+        },
+    }
+}
+
 function hasOverlap(arr1 = [], arr2 = []) {
     return arr1.some((item) => arr2.includes(item))
 }
@@ -285,6 +325,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
         },
         email: { $ne: currUser.email },
         ...moveInMatchFilter(currUser, today),
+        ...ageMatchFilter(currUser, today),
     }
     const firstStage = point
         ? {
@@ -405,6 +446,7 @@ function formatFeedResponse(candidates) {
 
 module.exports = {
     EXCLUDED_USER_ID,
+    ageMatchFilter,
     buildFeedPipeline,
     computeScore,
     formatFeedResponse,
