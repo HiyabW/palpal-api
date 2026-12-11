@@ -1,6 +1,7 @@
 const createError = require('http-errors')
 const Image = require('../models/imageModels')
 const { findOwnerImagesSorted } = require('./imageOrder')
+const { assertPhotoCount } = require('./profileLimits')
 const {
     deleteImageByUrl,
     extractKeyFromUrl,
@@ -17,7 +18,7 @@ async function listProfileImages(userId) {
 
 /**
  * Sync the user's profile images to exactly the desired URL list (order = display order).
- * Callers pass `[]` to clear all tracked images.
+ * Profiles must keep 1–3 photos.
  *
  * @param {string|import('mongoose').Types.ObjectId} userId
  * @param {string[]} desiredUrls
@@ -26,6 +27,7 @@ async function syncProfileImages(userId, desiredUrls) {
     if (!Array.isArray(desiredUrls)) {
         throw createError.BadRequest('images must be an array')
     }
+    assertPhotoCount(desiredUrls.length)
 
     const seen = new Set()
     const normalized = []

@@ -4,6 +4,12 @@ const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
 const { loadPinterestBoard } = require('../helpers/pinterestBoard')
+const {
+    MAX_PROFILE_PHOTOS,
+    MAX_PROFILE_PROMPTS,
+    MIN_PROFILE_PHOTOS,
+    MIN_PROFILE_PROMPTS,
+} = require('../helpers/profileLimits')
 
 const SEED_NEIGHBORHOOD_IDS = [
     'santa-monica',
@@ -118,7 +124,9 @@ function hashString(value) {
 
 /** Some cards show a single photo; others show a full set of three. */
 function seedPhotoCount(email) {
-    return hashString(`photos:${email}`) % 2 === 0 ? 1 : 3
+    return hashString(`photos:${email}`) % 2 === 0
+        ? MIN_PROFILE_PHOTOS
+        : MAX_PROFILE_PHOTOS
 }
 
 /** Preferred move-in date somewhere in calendar year 2027 (UTC). */
@@ -137,7 +145,10 @@ function seedMoveInFlexibility(email) {
 
 function buildSeedPrompts(email) {
     const hash = hashString(email)
-    const count = 1 + (hashString(`prompts:${email}`) % 3) // 1, 2, or 3
+    const count =
+        MIN_PROFILE_PROMPTS +
+        (hashString(`prompts:${email}`) %
+            (MAX_PROFILE_PROMPTS - MIN_PROFILE_PROMPTS + 1))
     const required = getRequiredSignupPrompt()
     const prompts = [
         {
@@ -170,7 +181,7 @@ function buildSeedPrompts(email) {
         })
     }
 
-    return prompts
+    return prompts.slice(0, MAX_PROFILE_PROMPTS)
 }
 
 function seedIsVerified(email) {

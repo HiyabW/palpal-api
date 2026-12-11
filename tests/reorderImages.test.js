@@ -66,4 +66,39 @@ describe('KAN-69 reorder profile images', () => {
             .send({ imageIds: [String(a._id)] })
             .expect(400)
     })
+
+    test('addImages rejects going over 3 photos', async () => {
+        const user = await registerAndLogin(app)
+        const urls = ['a', 'b', 'c'].map((name) =>
+            photoUrlFor(user.id).replace('test-photo.jpg', `${name}.jpg`)
+        )
+        await Image.create(
+            urls.map((image, order) => ({ owner: user.id, image, order }))
+        )
+
+        const extra = photoUrlFor(user.id).replace('test-photo.jpg', 'd.jpg')
+        const res = await request(app)
+            .post('/images/addImages')
+            .set(authHeader(user.accessToken))
+            .send({ images: [extra] })
+            .expect(400)
+
+        expect(res.body.error.message).toMatch(/3|at most|max|photo/i)
+        expect(await Image.countDocuments({ owner: user.id })).toBe(3)
+    })
+
+    test('deleteImage rejects removing the last photo', async () => {
+        const user = await registerAndLogin(app)
+        const url = photoUrlFor(user.id)
+        await Image.create({ owner: user.id, image: url, order: 0 })
+
+        const res = await request(app)
+            .post('/images/deleteImage')
+            .set(authHeader(user.accessToken))
+            .send({ imageUrl: url })
+            .expect(400)
+
+        expect(res.body.error.message).toMatch(/at least|1|photo/i)
+        expect(await Image.countDocuments({ owner: user.id })).toBe(1)
+    })
 })

@@ -146,18 +146,14 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(empty.body.error.message).toMatch(/answer|empty|prompt/i)
     })
 
-    test('survey rejects more prompts than the catalog allows', async () => {
+    test('survey rejects more than 3 prompt answers', async () => {
         const user = await registerAndLogin(app)
 
-        const tooMany = PROMPT_CATALOG.map((entry, index) => ({
+        const tooMany = PROMPT_CATALOG.slice(0, 4).map((entry, index) => ({
             prompt: entry.prompt,
             answer: `answer ${index}`,
             emoji: entry.emoji,
         }))
-        tooMany.push({
-            prompt: PROMPT_CATALOG[0].prompt,
-            answer: 'duplicate overflow',
-        })
 
         const res = await request(app)
             .post('/auth/survey')
@@ -166,8 +162,20 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
             .expect(400)
 
         expect(res.body.error.message).toMatch(
-            /max|too many|catalog|limit|less than or equal|5 items/i
+            /max|too many|3|limit|less than or equal/i
         )
+    })
+
+    test('survey rejects empty prompts array', async () => {
+        const user = await registerAndLogin(app)
+
+        const res = await request(app)
+            .post('/auth/survey')
+            .set(authHeader(user.accessToken))
+            .send({ prompts: [] })
+            .expect(400)
+
+        expect(res.body.error.message).toMatch(/1|at least|min|empty|prompt/i)
     })
 
     test('user can save additional catalog answers after signup', async () => {
@@ -255,6 +263,7 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(me.body.user.socialConnections).toEqual({
             instagram: null,
             twitter: null,
+            tiktok: null,
         })
     })
 })

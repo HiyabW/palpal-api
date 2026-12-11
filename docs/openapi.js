@@ -123,7 +123,7 @@ const spec = {
                 tags: ['Auth'],
                 summary: 'Funny prompt catalog for signup and settings',
                 description:
-                    'Returns ~5 prepicked funny prompts. Signup and settings need any one answered catalog prompt (KAN-123). Clients may only submit answers whose `prompt`/`id` appear in this catalog.',
+                    'Returns the prepicked funny prompt catalog. Profiles store 1–3 answers chosen from this list (KAN-123). Clients may only submit answers whose `prompt`/`id` appear here.',
                 security: [],
                 responses: {
                     200: json({ $ref: '#/components/schemas/PromptCatalogResponse' }),
@@ -150,7 +150,7 @@ const spec = {
                     'Partial update for onboarding. At least one field is required.',
                     'A leading `@` is stripped from username and the value is stored lowercase.',
                     '`isOnboarded` becomes true once age, agePreferences, budget, city, gender, genderPreferences, username, phone, and the required signup fun prompt answer are all set.',
-                    '`prompts` must use catalog entries from `GET /auth/prompt-catalog` (max 5).',
+                    '`prompts` must use catalog entries from `GET /auth/prompt-catalog` (1–3 answers). Profile photos are also limited to 1–3.',
                     'Does not accept an `images` desired-set — use `PATCH /auth/profile` (or `/images/*`) for photos.',
                 ].join(' '),
                 security: bearerOrCookie,

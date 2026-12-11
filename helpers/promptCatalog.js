@@ -1,8 +1,14 @@
+const {
+    MAX_PROFILE_PROMPTS,
+    assertPromptCount,
+} = require('./profileLimits')
+
 const REQUIRED_SIGNUP_PROMPT_ID = 'hear-me-out'
 
 /**
  * Server-owned catalog of prepicked funny profile prompts.
  * Signup / settings need any one answered catalog prompt (KAN-123).
+ * Profiles may store at most MAX_PROFILE_PROMPTS answers.
  */
 const PROMPT_CATALOG = [
     {
@@ -37,7 +43,8 @@ const PROMPT_CATALOG = [
     },
 ]
 
-const MAX_PROMPTS = PROMPT_CATALOG.length
+/** Max answers a profile may store (catalog can be larger). */
+const MAX_PROMPTS = MAX_PROFILE_PROMPTS
 
 /** Default catalog entry for seeds / fallbacks (not a hard requirement). */
 function getRequiredSignupPrompt() {
@@ -77,9 +84,7 @@ function normalizePromptAnswers(rawPrompts) {
     if (!Array.isArray(rawPrompts)) {
         throw new Error('prompts must be an array')
     }
-    if (rawPrompts.length > MAX_PROMPTS) {
-        throw new Error(`Too many prompts (max ${MAX_PROMPTS} from catalog)`)
-    }
+    assertPromptCount(rawPrompts.length)
 
     const seen = new Set()
     const normalized = []
