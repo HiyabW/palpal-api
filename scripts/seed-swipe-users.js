@@ -3,6 +3,7 @@ require('dotenv').config()
 const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const { buildFeedPipeline } = require('../helpers/feedScoring')
+const { locationFieldsFor, userPoint } = require('../helpers/neighborhoods')
 const { invalidateFeedCache } = require('../helpers/redis')
 const {
     SEED_PASSWORD,
@@ -28,6 +29,11 @@ async function seedSwipeUsers() {
 
     const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
     if (heyabUser) {
+        if (!userPoint(heyabUser)) {
+            heyabUser.set(locationFieldsFor('santa-monica'))
+            await heyabUser.save()
+            console.log(`Set ${HEYAB_EMAIL} neighborhood to Santa Monica so the distance feed can run.`)
+        }
         const removedSwipes = await clearHeyabOutgoingSwipes(heyabUser, seededUsers)
         console.log(
             `Cleared ${removedSwipes} outgoing swipe record(s) from ${HEYAB_EMAIL} to seed users (feed-ready).`

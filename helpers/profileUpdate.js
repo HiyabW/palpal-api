@@ -1,6 +1,8 @@
 const createError = require('http-errors')
 const User = require('../models/userModels')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('./onboarding')
+const { locationFieldsFor, LocationError } = require('./neighborhoods')
+const { invalidateFeedCache } = require('./redis')
 const { normalizePromptAnswers } = require('./promptCatalog')
 const { normalizePhoneDigits } = require('./phoneVerify')
 
@@ -68,6 +70,17 @@ async function applyProfileUpdate(userId, body) {
     const existingUser = await User.findById(userId)
     if (!existingUser) throw createError.NotFound('User not found')
 
+    if (body.neighborhoodId !== undefined) {
+        try {
+            Object.assign(allowedFields, locationFieldsFor(body.neighborhoodId))
+        } catch (err) {
+            if (err instanceof LocationError) {
+                throw createError(err.status || 400, err.message)
+            }
+            throw err
+        }
+    }
+
     if (allowedFields.phone !== undefined) {
         const nextPhone = normalizePhoneDigits(allowedFields.phone)
         allowedFields.phone = nextPhone
@@ -96,6 +109,8 @@ async function applyProfileUpdate(userId, body) {
         { $set: allowedFields },
         updateOptions
     )
+
+    await invalidateFeedCache(String(userId))
 
     const user = await User.findById(userId).select('-password')
     if (!user) throw createError.NotFound('User not found')

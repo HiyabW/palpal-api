@@ -11,6 +11,7 @@ const {
     mapGenderPreferences,
     EXCLUDED_USER_ID,
 } = require('../helpers/feedScoring')
+const { FEED_MAX_MILES, haversineMiles, userPoint } = require('../helpers/neighborhoods')
 
 const ITERATIONS = 5
 
@@ -24,11 +25,9 @@ function median(values) {
 
 async function loadLegacyFeed(currUser, today) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
-    const cityPreferences = currUser.city
 
     const users = await User.find({
         gender: { $in: genderPreferences },
-        city: { $in: cityPreferences },
         _id: { $ne: EXCLUDED_USER_ID },
         email: { $ne: currUser.email },
         expectedMoveOut: { $gt: today.toISOString() },
@@ -39,6 +38,7 @@ async function loadLegacyFeed(currUser, today) {
     const images = {}
 
     for (const user of users) {
+        if (!withinFeedRadius(currUser, user)) continue
         const alreadyDenied = await Match.find({ from: currUser._id, to: user._id })
         if (alreadyDenied.length === 0) {
             const userImages = await Image.find({ owner: user._id })
@@ -86,6 +86,13 @@ function compareFeedResults(legacy, aggregated) {
     }
 }
 
+function withinFeedRadius(currUser, candidate) {
+    const origin = userPoint(currUser)
+    const target = userPoint(candidate)
+    if (!origin || !target) return false
+    return haversineMiles(origin.lat, origin.lng, target.lat, target.lng) <= FEED_MAX_MILES
+}
+
 function isNonEmptyArray(value) {
     return Array.isArray(value) && value.length > 0
 }
@@ -94,6 +101,7 @@ function getMissingFeedFields(user) {
     const missing = []
     if (!isNonEmptyArray(user.genderPreferences)) missing.push('genderPreferences')
     if (!isNonEmptyArray(user.city)) missing.push('city')
+    if (!userPoint(user)) missing.push('location')
     if (!isNonEmptyArray(user.budget)) missing.push('budget')
     if (!isNonEmptyArray(user.agePreferences)) missing.push('agePreferences')
     if (!isNonEmptyArray(user.hobbies)) missing.push('hobbies')
@@ -177,13 +185,13 @@ async function benchmarkFeed() {
     }
 
     const today = new Date()
-    const candidateCount = await User.countDocuments({
+    const pool = await User.find({
         gender: { $in: mapGenderPreferences(currUser.genderPreferences) },
-        city: { $in: currUser.city },
         _id: { $nin: [EXCLUDED_USER_ID, currUser._id] },
         email: { $ne: currUser.email },
         expectedMoveOut: { $gt: today },
-    })
+    }).select('location')
+    const candidateCount = pool.filter((user) => withinFeedRadius(currUser, user)).length
 
     console.log(`Benchmark user: ${currUser.email}`)
     console.log(`Candidate pool (before swipe filter): ${candidateCount}`)

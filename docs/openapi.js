@@ -407,12 +407,61 @@ const spec = {
                 },
             },
         },
+        '/locations/neighborhoods': {
+            get: {
+                tags: ['Locations'],
+                summary: 'Neighborhoods in Los Angeles and New York',
+                security: bearerOrCookie,
+                responses: {
+                    200: json({
+                        type: 'object',
+                        properties: {
+                            neighborhoods: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/Neighborhood' },
+                            },
+                        },
+                    }),
+                    401: errorResponse('Missing or invalid access token'),
+                },
+            },
+        },
+        '/locations/resolve': {
+            get: {
+                tags: ['Locations'],
+                summary: 'Snap a typed place to the nearest catalog neighborhood',
+                description: 'Exact catalog names resolve locally. Other US places are geocoded and snapped to the nearest Los Angeles or New York neighborhood. Places outside those metros return 422.',
+                security: bearerOrCookie,
+                parameters: [
+                    {
+                        name: 'q',
+                        in: 'query',
+                        required: true,
+                        schema: { type: 'string' },
+                        example: 'Sawtelle',
+                    },
+                ],
+                responses: {
+                    200: json({
+                        type: 'object',
+                        properties: {
+                            neighborhood: { $ref: '#/components/schemas/Neighborhood' },
+                            matchedBy: { type: 'string', enum: ['catalog', 'nearest'] },
+                            miles: { type: 'number' },
+                        },
+                    }),
+                    400: errorResponse('Enter a neighborhood or area'),
+                    401: errorResponse('Missing or invalid access token'),
+                    422: errorResponse('PadPal is only available in Los Angeles and New York right now.'),
+                },
+            },
+        },
         '/feed': {
             post: {
                 tags: ['Feed'],
                 summary: 'Ranked roommate feed',
                 description: [
-                    'Returns candidates who match the current user\'s gender and city preferences, have a future expected move-out, and have not already been swiped on.',
+                    'Returns candidates within 10.5 miles who match the current user\'s gender preferences, have a future expected move-out, and have not already been swiped on. Same neighborhood scores 5, up to 8 miles scores 3, and up to 10.5 miles scores 1.',
                     'Results are cached in Redis and ordered by compatibility score.',
                     'Request body is ignored.',
                 ].join(' '),
@@ -1038,6 +1087,17 @@ const spec = {
                     requiredPromptId: { type: 'string', example: 'hear-me-out' },
                 },
             },
+            Neighborhood: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string', example: 'santa-monica' },
+                    name: { type: 'string', example: 'Santa Monica' },
+                    metro: { type: 'string', enum: ['los-angeles', 'new-york'] },
+                    city: { type: 'string', example: 'Los Angeles' },
+                    lat: { type: 'number' },
+                    lng: { type: 'number' },
+                },
+            },
             SurveyRequest: {
                 type: 'object',
                 minProperties: 1,
@@ -1065,6 +1125,11 @@ const spec = {
                         items: { $ref: '#/components/schemas/Range' },
                     },
                     city: { type: 'array', items: { type: 'string' }, example: ['Los Angeles'] },
+                    neighborhoodId: {
+                        type: 'string',
+                        description: 'Catalog id. When set, city, neighborhood, metro, and location are taken from the catalog.',
+                        example: 'santa-monica',
+                    },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     cleanlinessPreferences: { type: 'string' },
                     guestPreferences: { type: 'string' },
@@ -1174,6 +1239,20 @@ const spec = {
                     guestPreferences: { type: 'string' },
                     budget: { type: 'array', items: { $ref: '#/components/schemas/Range' } },
                     city: { type: 'array', items: { type: 'string' } },
+                    neighborhoodId: { type: 'string', example: 'santa-monica' },
+                    neighborhood: { type: 'string', example: 'Santa Monica' },
+                    metro: { type: 'string', enum: ['los-angeles', 'new-york'] },
+                    location: {
+                        type: 'object',
+                        properties: {
+                            type: { type: 'string', enum: ['Point'] },
+                            coordinates: {
+                                type: 'array',
+                                items: { type: 'number' },
+                                description: '[longitude, latitude]',
+                            },
+                        },
+                    },
                     gender: { type: 'string' },
                     leaseType: { type: 'array', items: { type: 'string' } },
                     bio: { type: 'string' },

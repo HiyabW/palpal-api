@@ -1,4 +1,10 @@
 const { ObjectId } = require('mongodb')
+const {
+    FEED_MAX_METERS,
+    locationPoints,
+    locationScoreExpression,
+    userPoint,
+} = require('./neighborhoods')
 
 const EXCLUDED_USER_ID = new ObjectId('673eed0fd24e7b1c05d6616e')
 
@@ -65,13 +71,17 @@ function computeScore(currUser, candidate, today = new Date()) {
         score += 3
     }
 
-    for (let i = 0; i < currUser.hobbies.length; ++i) {
-        for (let j = 0; j < candidate.hobbies.length; ++j) {
-            if (candidate.hobbies[j] === currUser.hobbies[i]) {
+    const hobbies = currUser.hobbies || []
+    const candidateHobbies = candidate.hobbies || []
+    for (let i = 0; i < hobbies.length; ++i) {
+        for (let j = 0; j < candidateHobbies.length; ++j) {
+            if (candidateHobbies[j] === hobbies[i]) {
                 score += 1
             }
         }
     }
+
+    score += locationPoints(currUser, candidate)
 
     return score
 }
@@ -192,21 +202,30 @@ function buildScoreExpression(currUser) {
 
 function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
-    const cityPreferences = currUser.city
     const currUserId = currUser._id
+    const point = userPoint(currUser)
+    const candidateQuery = {
+        gender: { $in: genderPreferences },
+        _id: {
+            $nin: [EXCLUDED_USER_ID, currUserId, ...extraExcludedIds],
+        },
+        email: { $ne: currUser.email },
+        expectedMoveOut: { $gt: today },
+    }
+    const firstStage = point
+        ? {
+            $geoNear: {
+                near: { type: 'Point', coordinates: [point.lng, point.lat] },
+                distanceField: 'distanceMeters',
+                maxDistance: FEED_MAX_METERS,
+                spherical: true,
+                query: candidateQuery,
+            },
+        }
+        : { $match: { _id: null } }
 
     return [
-        {
-            $match: {
-                gender: { $in: genderPreferences },
-                city: { $in: cityPreferences },
-                _id: {
-                    $nin: [EXCLUDED_USER_ID, currUserId, ...extraExcludedIds],
-                },
-                email: { $ne: currUser.email },
-                expectedMoveOut: { $gt: today },
-            },
-        },
+        firstStage,
         {
             $lookup: {
                 from: 'matches',
@@ -271,7 +290,12 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
         },
         {
             $addFields: {
-                score: buildScoreExpression(currUser),
+                score: {
+                    $add: [
+                        buildScoreExpression(currUser),
+                        locationScoreExpression(currUser.neighborhoodId),
+                    ],
+                },
             },
         },
         { $sort: { score: -1 } },
@@ -279,6 +303,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
             $project: {
                 existingMatch: 0,
                 userAge: 0,
+                distanceMeters: 0,
             },
         },
     ]

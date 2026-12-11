@@ -1,7 +1,28 @@
 const User = require('../models/userModels')
+const { locationFieldsFor } = require('../helpers/neighborhoods')
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
+
+const SEED_NEIGHBORHOOD_IDS = [
+    'santa-monica',
+    'venice',
+    'culver-city',
+    'westwood',
+    'manhattan-beach',
+    'west-hollywood',
+    'brentwood',
+    'marina-del-rey',
+    'mid-wilshire',
+    'koreatown',
+    'pasadena',
+    'williamsburg',
+    'park-slope',
+    'astoria',
+    'echo-park',
+    'silver-lake',
+    'midtown',
+]
 
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
@@ -493,8 +514,9 @@ const seedProfiles = [
         bio: 'Community college transfer heading to CSUN. First time living with a roommate.',
         images: portraitUrls('Woman', 40),
     },
-].map((profile) => ({
+].map((profile, index) => ({
     ...profile,
+    ...locationFieldsFor(SEED_NEIGHBORHOOD_IDS[index % SEED_NEIGHBORHOOD_IDS.length]),
     ...buildSeedSocials(profile.email),
     prompts: buildSeedPrompts(profile.email),
     isVerified: seedIsVerified(profile.email),
