@@ -994,6 +994,18 @@ const spec = {
                     phoneVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
                     name: { type: 'string' },
                     gender: { type: 'string' },
+                    genderPreferences: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        example: ['Women'],
+                    },
+                    agePreferences: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/Range' },
+                    },
+                    city: { type: 'array', items: { type: 'string' }, example: ['Los Angeles'] },
+                    neighborhoodId: { type: 'string', example: 'santa-monica' },
+                    neighborhood: { type: 'string', example: 'Santa Monica' },
                     roomsMode: { type: 'string', enum: ['vacancy', 'fill'], nullable: true },
                     lastActiveAt: { type: 'string', format: 'date-time' },
                     isOnboarded: { type: 'boolean' },
