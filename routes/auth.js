@@ -15,6 +15,7 @@ const {
     changeEmailSchema,
     confirmEmailChangeSchema,
     instagramBioStartSchema,
+    socialHandleSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
@@ -47,8 +48,10 @@ const {
     buildAuthorizeUrl,
     completeOAuthCallback,
     disconnectProvider,
+    isSocialHandleAvailable,
     publicSocialConnections,
     refreshInstagramFeedSnapshot,
+    setSocialHandle,
     startInstagramBioChallenge,
     verifyInstagramBioChallenge,
 } = require('../helpers/socialOAuth')
@@ -496,6 +499,41 @@ router.get(
             errorDescription: req.query.error_description,
         })
         res.redirect(302, location)
+    })
+)
+
+router.get(
+    '/social/:provider/handle/available',
+    verifyAccessToken,
+    asyncHandler(async (req, res) => {
+        const result = await isSocialHandleAvailable(
+            req.user._id,
+            req.params.provider,
+            req.query.handle
+        )
+        res.send(result)
+    })
+)
+
+router.put(
+    '/social/:provider/handle',
+    verifyAccessToken,
+    authLimiter,
+    validate(socialHandleSchema),
+    asyncHandler(async (req, res) => {
+        const provider = assertProvider(req.params.provider)
+        const user = await setSocialHandle(req.user._id, provider, req.body.handle)
+        res.send({
+            ok: true,
+            provider,
+            user: {
+                id: user._id,
+                instagram: user.instagram || '',
+                twitter: user.twitter || '',
+                tiktok: user.tiktok || '',
+                socialConnections: publicSocialConnections(user),
+            },
+        })
     })
 )
 

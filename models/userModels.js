@@ -185,6 +185,13 @@ const UserSchema = new Schema({
             verifiedAt: { type: Date, required: false },
             method: { type: String, required: false },
         },
+        tiktok: {
+            providerUserId: { type: String, required: false },
+            handle: { type: String, required: false },
+            profileUrl: { type: String, required: false },
+            verifiedAt: { type: Date, required: false },
+            method: { type: String, required: false },
+        },
     },
     instagramBioChallenge: {
         type: Object,
@@ -241,6 +248,10 @@ UserSchema.index(
 )
 UserSchema.index(
     { 'socialConnections.twitter.providerUserId': 1 },
+    { unique: true, sparse: true }
+)
+UserSchema.index(
+    { 'socialConnections.tiktok.providerUserId': 1 },
     { unique: true, sparse: true }
 )
 

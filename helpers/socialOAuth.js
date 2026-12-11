@@ -8,7 +8,7 @@ const {
 } = require('./instagramPublicProfile')
 
 const OAUTH_PROVIDERS = Object.freeze(['twitter'])
-const DISCONNECT_PROVIDERS = Object.freeze(['instagram', 'twitter'])
+const DISCONNECT_PROVIDERS = Object.freeze(['instagram', 'twitter', 'tiktok'])
 const STATE_TTL_MS = 10 * 60 * 1000
 const BIO_TTL_MS = 30 * 60 * 1000
 const DEFAULT_API_BASE = 'https://padpal-api.vercel.app'
@@ -222,6 +222,7 @@ function publicSocialConnections(user) {
     return {
         instagram: publicConnection(connections.instagram),
         twitter: publicConnection(connections.twitter),
+        tiktok: publicConnection(connections.tiktok),
     }
 }
 
@@ -238,7 +239,10 @@ function redirectWithStatus(provider, status, detail) {
 async function linkConnection(userId, provider, profile) {
     const path = `socialConnections.${provider}`
     const claimed = await User.findOne({
-        [`${path}.providerUserId`]: profile.providerUserId,
+        $or: [
+            { [`${path}.providerUserId`]: profile.providerUserId },
+            { [`${path}.handle`]: profile.handle },
+        ],
         _id: { $ne: userId },
     }).select('_id')
     if (claimed) {
@@ -328,6 +332,80 @@ async function completeOAuthCallback({ provider, code, state, error, errorDescri
         const status = err.status === 409 ? 'conflict' : 'error'
         return redirectWithStatus(key, status, message)
     }
+}
+
+function normalizeTwitterHandle(raw) {
+    const handle = String(raw || '')
+        .trim()
+        .replace(/^@/, '')
+        .toLowerCase()
+    if (!/^[a-z0-9_]{1,15}$/.test(handle)) {
+        throw createError.BadRequest(
+            'X handle must be 1-15 letters, numbers, or underscores'
+        )
+    }
+    return handle
+}
+
+function normalizeTikTokHandle(raw) {
+    const handle = String(raw || '')
+        .trim()
+        .replace(/^@/, '')
+        .toLowerCase()
+    if (!/^[a-z0-9._]{2,24}$/.test(handle)) {
+        throw createError.BadRequest(
+            'TikTok handle must be 2-24 letters, numbers, periods, or underscores'
+        )
+    }
+    return handle
+}
+
+function normalizeSocialHandle(provider, raw) {
+    const key = assertProvider(provider)
+    if (key === 'instagram') return normalizeInstagramHandle(raw)
+    if (key === 'tiktok') return normalizeTikTokHandle(raw)
+    return normalizeTwitterHandle(raw)
+}
+
+function profileUrlForHandle(provider, handle) {
+    if (provider === 'instagram') return `https://instagram.com/${handle}`
+    if (provider === 'tiktok') return `https://www.tiktok.com/@${handle}`
+    return `https://x.com/${handle}`
+}
+
+async function requireIdentityVerified(userId) {
+    const user = await User.findById(userId).select('isVerified')
+    if (!user) throw createError.NotFound('User not found')
+    if (!user.isVerified) {
+        throw createError.Forbidden(
+            'Verify your identity before linking Instagram, X, or TikTok.'
+        )
+    }
+    return user
+}
+
+async function isSocialHandleAvailable(userId, provider, rawHandle) {
+    await requireIdentityVerified(userId)
+    const key = assertProvider(provider)
+    const handle = normalizeSocialHandle(key, rawHandle)
+    const taken = await User.findOne({
+        [`socialConnections.${key}.handle`]: handle,
+        _id: { $ne: userId },
+    }).select('_id')
+    return { available: !taken, handle, provider: key }
+}
+
+async function setSocialHandle(userId, provider, rawHandle) {
+    await requireIdentityVerified(userId)
+    const key = assertProvider(provider)
+    const handle = normalizeSocialHandle(key, rawHandle)
+    await linkConnection(userId, key, {
+        providerUserId: `handle:${key}:${handle}`,
+        handle,
+        profileUrl: profileUrlForHandle(key, handle),
+        method: 'handle',
+    })
+    return User.findById(userId)
 }
 
 function makeBioCode() {
@@ -421,10 +499,14 @@ module.exports = {
     completeOAuthCallback,
     disconnectProvider,
     frontendReturnUrl,
+    isSocialHandleAvailable,
     linkConnection,
+    normalizeSocialHandle,
+    normalizeTwitterHandle,
     publicSocialConnections,
     refreshInstagramFeedSnapshot,
     setSocialFetch,
+    setSocialHandle,
     signState,
     startInstagramBioChallenge,
     verifyInstagramBioChallenge,

@@ -188,6 +188,10 @@ const instagramBioStartSchema = Joi.object({
     handle: Joi.string().trim().min(1).max(40).required(),
 })
 
+const socialHandleSchema = Joi.object({
+    handle: Joi.string().trim().min(1).max(40).required(),
+})
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -214,4 +218,5 @@ module.exports = {
     blockSchema,
     unblockSchema,
     instagramBioStartSchema,
+    socialHandleSchema,
 }
