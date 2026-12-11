@@ -118,6 +118,14 @@ function chatCacheKey(userId) {
     return `chats:${userId}`
 }
 
+function isEmptyChatsPayload(payload) {
+    const messageCount = payload?.messages
+        ? Object.keys(payload.messages).length
+        : 0
+    const groupCount = Array.isArray(payload?.groups) ? payload.groups.length : 0
+    return messageCount === 0 && groupCount === 0
+}
+
 async function getCachedChats(userId, limit) {
     const redis = getRedisClient()
     if (!redis) return null
@@ -133,6 +141,12 @@ async function getCachedChats(userId, limit) {
         const parsed = JSON.parse(cached)
         if (parsed.limit !== limit) return null
 
+        if (isEmptyChatsPayload(parsed.data)) {
+            await redis.del(chatCacheKey(userId))
+            console.log(`[redis] chat cache STALE EMPTY discarded userId=${userId}`)
+            return null
+        }
+
         console.log(`[redis] chat cache HIT userId=${userId}`)
         return parsed.data
     } catch (err) {
@@ -144,6 +158,11 @@ async function getCachedChats(userId, limit) {
 async function setCachedChats(userId, limit, payload) {
     const redis = getRedisClient()
     if (!redis) return
+
+    if (isEmptyChatsPayload(payload)) {
+        console.log(`[redis] chat cache SKIP SET empty payload userId=${userId}`)
+        return
+    }
 
     try {
         if (redis.status === 'wait') {
@@ -186,6 +205,7 @@ module.exports = {
     feedCacheKey,
     chatCacheKey,
     isEmptyFeedPayload,
+    isEmptyChatsPayload,
     getCachedFeed,
     setCachedFeed,
     invalidateFeedCache,

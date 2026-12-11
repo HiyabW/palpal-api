@@ -40,26 +40,47 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
 }
 
 router.post('/saveMatch', asyncHandler(async (req, res) => {
-    const match = new Match({
-        ...req.body,
-        from: req.user._id,
-        type: 'user',
-    })
-    const savedMatch = await match.save()
+    if (typeof req.body?.to !== 'string' || !ObjectId.isValid(req.body.to)) {
+        throw createError.BadRequest('to must be a valid user id')
+    }
+
+    const from = ObjectId.createFromHexString(req.user._id)
+    const to = ObjectId.createFromHexString(req.body.to)
+    const isAMatch = Boolean(req.body.isAMatch)
+
+    // Upsert so a re-swipe does not trip the unique (from, to) index.
+    const savedMatch = await Match.findOneAndUpdate(
+        { from, to, type: 'user' },
+        {
+            $set: {
+                from,
+                to,
+                type: 'user',
+                isAMatch,
+            },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+    )
 
     await invalidateFeedCache(String(req.user._id))
-    await emitMatchCreatedIfMutual(req.user._id, req.body.to, req.body.isAMatch)
+    await emitMatchCreatedIfMutual(req.user._id, req.body.to, isAMatch)
 
     res.send({ savedMatch })
 }))
 
 router.post('/getMatch', asyncHandler(async (req, res) => {
-    const from = ObjectId.createFromHexString(req.user._id)
-    const to = ObjectId.createFromHexString(req.body.to)
+    if (typeof req.body?.to !== 'string' || !ObjectId.isValid(req.body.to)) {
+        throw createError.BadRequest('to must be a valid user id')
+    }
 
+    const me = ObjectId.createFromHexString(req.user._id)
+    const them = ObjectId.createFromHexString(req.body.to)
+
+    // Mutual match = they already liked you (reverse of your swipe).
+    // Checking your own like always returns true right after saveMatch.
     const match = await Match.findOne({
-        from,
-        to,
+        from: them,
+        to: me,
         isAMatch: true,
         type: { $ne: 'listing' },
     })
