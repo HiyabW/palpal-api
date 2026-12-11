@@ -36,6 +36,7 @@ const {
 const { deleteAccountData } = require('../helpers/deleteAccount')
 const { applyProfileUpdate } = require('../helpers/profileUpdate')
 const { listProfileImages, syncProfileImages } = require('../helpers/syncProfileImages')
+const { normalizeUsername } = require('../helpers/onboarding')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -50,6 +51,29 @@ router.get('/prompt-catalog', asyncHandler(async (req, res) => {
         requiredPromptId: REQUIRED_SIGNUP_PROMPT_ID,
     })
 }))
+
+router.get(
+    '/username/available',
+    verifyAccessToken,
+    asyncHandler(async (req, res) => {
+        const raw = String(req.query.username || '').trim()
+        if (!raw) throw createError.BadRequest('Username is required')
+
+        const normalizedUsername = normalizeUsername(raw)
+        if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
+            throw createError.BadRequest(
+                'Username must be 3-30 characters (letters, numbers, underscores)'
+            )
+        }
+
+        const taken = await User.findOne({
+            username: normalizedUsername,
+            _id: { $ne: req.user._id },
+        }).select('_id')
+
+        res.send({ available: !taken, username: normalizedUsername })
+    })
+)
 
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select('-password')

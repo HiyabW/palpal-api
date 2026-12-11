@@ -65,6 +65,42 @@ describe('KAN-11 slim onboarding', () => {
         expect(conflict.body.error.message).toMatch(/already taken/i)
     })
 
+    test('GET /auth/username/available reports taken vs free and allows own username', async () => {
+        const first = await registerAndLogin(app, { email: 'one@test.com' })
+        const second = await registerAndLogin(app, { email: 'two@test.com' })
+
+        await request(app)
+            .post('/auth/survey')
+            .set(authHeader(first.accessToken))
+            .send({ ...slimSurvey, username: 'takenname' })
+            .expect(200)
+
+        const taken = await request(app)
+            .get('/auth/username/available')
+            .query({ username: '@TakenName' })
+            .set(authHeader(second.accessToken))
+            .expect(200)
+
+        expect(taken.body.available).toBe(false)
+        expect(taken.body.username).toBe('takenname')
+
+        const free = await request(app)
+            .get('/auth/username/available')
+            .query({ username: 'fresh_name' })
+            .set(authHeader(second.accessToken))
+            .expect(200)
+
+        expect(free.body.available).toBe(true)
+
+        const own = await request(app)
+            .get('/auth/username/available')
+            .query({ username: 'takenname' })
+            .set(authHeader(first.accessToken))
+            .expect(200)
+
+        expect(own.body.available).toBe(true)
+    })
+
     test('partial survey does not mark onboarded until required fields exist', async () => {
         const user = await registerAndLogin(app)
 
