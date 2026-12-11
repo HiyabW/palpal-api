@@ -1,5 +1,9 @@
 const User = require('../models/userModels')
-const { locationFieldsFor } = require('../helpers/neighborhoods')
+const {
+    ensureNeighborhoodsSeeded,
+    listNeighborhoods,
+    locationFieldsFor,
+} = require('../helpers/neighborhoods')
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
@@ -11,28 +15,7 @@ const {
     MIN_PROFILE_PROMPTS,
 } = require('../helpers/profileLimits')
 
-const SEED_NEIGHBORHOOD_IDS = [
-    'santa-monica',
-    'venice',
-    'culver-city',
-    'westwood',
-    'manhattan-beach',
-    'west-hollywood',
-    'brentwood',
-    'marina-del-rey',
-    'mid-wilshire',
-    'koreatown',
-    'pasadena',
-    'williamsburg',
-    'park-slope',
-    'astoria',
-    'echo-park',
-    'silver-lake',
-    'midtown',
-]
-
 const SEED_PASSWORD = 'SeedPass123!'
-const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
 const MESSAGES_PER_CHAT = 70
 
@@ -141,6 +124,15 @@ function seedMoveInDate(email) {
 function seedMoveInFlexibility(email) {
     const options = [0, 1, 1, 2, 2, 2, 3, 3, 4, 6]
     return options[hashString(`moveflex:${email}`) % options.length]
+}
+
+/** Deterministic pick from the current available neighborhood options. */
+function pickSeedNeighborhoodId(email, neighborhoods = listNeighborhoods()) {
+    const ids = neighborhoods.map((neighborhood) => neighborhood.id)
+    if (!ids.length) {
+        throw new Error('No neighborhood options available for seeding')
+    }
+    return ids[hashString(`neighborhood:${email}`) % ids.length]
 }
 
 function buildSeedPrompts(email) {
@@ -604,41 +596,43 @@ function buildSeedBaseProfiles() {
     return combined.slice(0, SEED_USER_COUNT)
 }
 
-const seedProfiles = buildSeedBaseProfiles().map((persona, index) => {
-    const email = `seed.${persona.slug}@padpal.dev`
-    const photoCount = seedPhotoCount(email)
-    return {
-        email,
-        name: persona.name,
-        phone: String(5550101001 + index),
-        gender: persona.gender,
-        genderPreferences: persona.genderPreferences,
-        age: birthdayFromAge(persona.ageYears),
-        agePreferences: persona.agePreferences,
-        budget: persona.budget,
-        city: [CITY],
-        leaseType: persona.leaseType,
-        expectedMoveOut: seedMoveInDate(email),
-        moveInFlexibilityMonths: seedMoveInFlexibility(email),
-        cleanlinessPreferences: persona.cleanlinessPreferences,
-        petPreferences: persona.petPreferences,
-        smokerPreferences: persona.smokerPreferences,
-        guestPreferences: persona.guestPreferences,
-        hobbies: persona.hobbies,
-        bio: persona.bio,
-        images: portraitUrls(
-            portraitGender(persona.gender),
-            persona.portraitStart,
-            photoCount
-        ),
-        ...locationFieldsFor(
-            SEED_NEIGHBORHOOD_IDS[index % SEED_NEIGHBORHOOD_IDS.length]
-        ),
-        ...buildSeedSocials(email),
-        prompts: buildSeedPrompts(email),
-        isVerified: seedIsVerified(email),
-    }
-})
+function buildSeedProfiles(neighborhoods = listNeighborhoods()) {
+    return buildSeedBaseProfiles().map((persona, index) => {
+        const email = `seed.${persona.slug}@padpal.dev`
+        const photoCount = seedPhotoCount(email)
+        return {
+            email,
+            name: persona.name,
+            phone: String(5550101001 + index),
+            gender: persona.gender,
+            genderPreferences: persona.genderPreferences,
+            age: birthdayFromAge(persona.ageYears),
+            agePreferences: persona.agePreferences,
+            budget: persona.budget,
+            leaseType: persona.leaseType,
+            expectedMoveOut: seedMoveInDate(email),
+            moveInFlexibilityMonths: seedMoveInFlexibility(email),
+            cleanlinessPreferences: persona.cleanlinessPreferences,
+            petPreferences: persona.petPreferences,
+            smokerPreferences: persona.smokerPreferences,
+            guestPreferences: persona.guestPreferences,
+            hobbies: persona.hobbies,
+            bio: persona.bio,
+            images: portraitUrls(
+                portraitGender(persona.gender),
+                persona.portraitStart,
+                photoCount
+            ),
+            ...locationFieldsFor(pickSeedNeighborhoodId(email, neighborhoods)),
+            ...buildSeedSocials(email),
+            prompts: buildSeedPrompts(email),
+            isVerified: seedIsVerified(email),
+        }
+    })
+}
+
+/** Built at require-time from the in-memory catalog; seed scripts rebuild after DB sync. */
+let seedProfiles = buildSeedProfiles()
 
 function usernameFromEmail(email) {
     return email.split('@')[0].replace(/\./g, '_')
@@ -723,6 +717,12 @@ async function upsertSeedUser(profile, options = {}) {
 }
 
 async function upsertAllSeedUsers() {
+    const neighborhoods = await ensureNeighborhoodsSeeded({ force: true })
+    seedProfiles = buildSeedProfiles(neighborhoods)
+    console.log(
+        `Using ${neighborhoods.length} neighborhood options from the database for seed locations.`
+    )
+
     const seededUsers = []
     const pinterestEmails = selectSeedEmailsForPinterest(
         seedProfiles.map((profile) => profile.email)
@@ -734,10 +734,13 @@ async function upsertAllSeedUsers() {
     for (const profile of seedProfiles) {
         const user = await upsertSeedUser(profile, { pinterestEmails })
         seededUsers.push(user)
+        const placeNote = user.neighborhood
+            ? ` [${user.neighborhood}, ${Array.isArray(user.city) ? user.city[0] : user.city}]`
+            : ''
         const boardNote = user.pinterestBoard?.url
             ? ` [pinterest: ${user.pinterestBoard.name || user.pinterestBoard.url}]`
             : ''
-        console.log(`  ✓ ${user.email}${boardNote}`)
+        console.log(`  ✓ ${user.email}${placeNote}${boardNote}`)
     }
 
     return seededUsers
@@ -817,18 +820,21 @@ async function clearHeyabOutgoingSwipes(heyabUser, seededUsers) {
 
 module.exports = {
     SEED_PASSWORD,
-    CITY,
     HEYAB_EMAIL,
     REQUIRED_SIGNUP_PROMPT,
     SEED_USER_COUNT,
     SEED_PINTEREST_BOARD_URLS,
-    seedProfiles,
+    get seedProfiles() {
+        return seedProfiles
+    },
+    buildSeedProfiles,
     buildSeedPrompts,
     buildSeedSocials,
     seedIsVerified,
     seedPhotoCount,
     seedMoveInDate,
     seedMoveInFlexibility,
+    pickSeedNeighborhoodId,
     selectSeedEmailsForPinterest,
     pickSeedPinterestBoardUrl,
     upsertAllSeedUsers,

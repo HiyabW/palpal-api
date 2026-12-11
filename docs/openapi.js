@@ -411,7 +411,9 @@ const spec = {
         '/locations/neighborhoods': {
             get: {
                 tags: ['Locations'],
-                summary: 'Neighborhoods in Los Angeles and New York',
+                summary: 'Neighborhood options (Los Angeles and New York)',
+                description:
+                    'Returns available neighborhood options from the database. The catalog is auto-seeded on first request and used by onboarding / seed profiles.',
                 security: bearerOrCookie,
                 responses: {
                     200: json({

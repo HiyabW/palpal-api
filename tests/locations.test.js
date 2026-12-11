@@ -2,7 +2,12 @@ const request = require('supertest')
 const User = require('../models/userModels')
 const { app } = require('../app')
 const { buildFeedPipeline } = require('../helpers/feedScoring')
-const { locationFieldsFor } = require('../helpers/neighborhoods')
+const {
+    ensureNeighborhoodsSeeded,
+    listNeighborhoods,
+    locationFieldsFor,
+} = require('../helpers/neighborhoods')
+const Neighborhood = require('../models/neighborhoodModels')
 const {
     authHeader,
     clearDb,
@@ -44,6 +49,35 @@ describe('neighborhood locations', () => {
 
     beforeEach(async () => {
         await clearDb()
+    })
+
+    test('GET /locations/neighborhoods returns options persisted in Mongo', async () => {
+        const user = await registerAndLogin(app)
+        await Neighborhood.deleteMany({})
+        expect(await Neighborhood.countDocuments()).toBe(0)
+
+        const res = await request(app)
+            .get('/locations/neighborhoods')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(Array.isArray(res.body.neighborhoods)).toBe(true)
+        expect(res.body.neighborhoods.length).toBeGreaterThan(20)
+        expect(await Neighborhood.countDocuments()).toBe(res.body.neighborhoods.length)
+        expect(listNeighborhoods()).toHaveLength(res.body.neighborhoods.length)
+        expect(res.body.neighborhoods[0]).toEqual(
+            expect.objectContaining({
+                id: expect.any(String),
+                name: expect.any(String),
+                metro: expect.stringMatching(/^(los-angeles|new-york)$/),
+                city: expect.stringMatching(/^(Los Angeles|New York)$/),
+                lat: expect.any(Number),
+                lng: expect.any(Number),
+            })
+        )
+
+        await ensureNeighborhoodsSeeded({ force: true })
+        expect(await Neighborhood.countDocuments()).toBe(res.body.neighborhoods.length)
     })
 
     test('saving a neighborhood stores its metro point and city', async () => {

@@ -9,9 +9,11 @@ const {
   seedPhotoCount,
   seedMoveInDate,
   seedMoveInFlexibility,
+  pickSeedNeighborhoodId,
   selectSeedEmailsForPinterest,
   pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
+const { listNeighborhoods } = require('../helpers/neighborhoods')
 
 describe('seed prompts + verification', () => {
   test('seeds exactly 100 profiles', () => {
@@ -62,6 +64,28 @@ describe('seed prompts + verification', () => {
     expect(seedPhotoCount('seed.gina@padpal.dev')).toBe(
       seedPhotoCount('seed.gina@padpal.dev')
     )
+  })
+
+  test('seed locations are real neighborhood options, not a generic Los Angeles city string', () => {
+    const neighborhoods = listNeighborhoods()
+    expect(neighborhoods.length).toBeGreaterThan(20)
+
+    const cities = new Set()
+    const ids = new Set()
+    for (const profile of seedProfiles) {
+      expect(profile.city).not.toEqual(['Los Angeles, California'])
+      expect(profile.neighborhoodId).toBeTruthy()
+      expect(profile.neighborhood).toBeTruthy()
+      expect(profile.metro).toMatch(/^(los-angeles|new-york)$/)
+      expect(Array.isArray(profile.city)).toBe(true)
+      expect(['Los Angeles', 'New York']).toContain(profile.city[0])
+      expect(pickSeedNeighborhoodId(profile.email)).toBe(profile.neighborhoodId)
+      cities.add(profile.city[0])
+      ids.add(profile.neighborhoodId)
+    }
+    expect(cities.has('Los Angeles')).toBe(true)
+    expect(cities.has('New York')).toBe(true)
+    expect(ids.size).toBeGreaterThan(10)
   })
 
   test('move-in dates span 2027 with mixed flexibility', () => {
