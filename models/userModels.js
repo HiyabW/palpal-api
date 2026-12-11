@@ -192,6 +192,11 @@ const UserSchema = new Schema({
         type: Boolean,
         default: false,
     },
+    theme: {
+        type: String,
+        enum: ['dark', 'light'],
+        default: 'dark',
+    },
 }, { timestamps: true })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
