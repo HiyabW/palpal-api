@@ -36,8 +36,17 @@ const corsOptions = {
 app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
 app.use(cookieParser())
-app.use(express.json({ limit: '1mb' }))
-app.use(express.urlencoded({ limit: '1mb', extended: true }))
+// Stripe signs the raw request bytes. Skip JSON parsing on this path.
+const stripeWebhookPath = '/auth/stripe/webhook'
+app.use(stripeWebhookPath, express.raw({ type: 'application/json' }))
+app.use((req, res, next) => {
+    if (req.path === stripeWebhookPath) return next()
+    return express.json({ limit: '1mb' })(req, res, next)
+})
+app.use((req, res, next) => {
+    if (req.path === stripeWebhookPath) return next()
+    return express.urlencoded({ limit: '1mb', extended: true })(req, res, next)
+})
 
 // Register before express.static so an empty dist/index.html cannot shadow the health check.
 app.get('/', (req, res) => {

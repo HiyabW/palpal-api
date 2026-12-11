@@ -38,6 +38,8 @@ const { applyProfileUpdate } = require('../helpers/profileUpdate')
 const { listProfileImages, syncProfileImages } = require('../helpers/syncProfileImages')
 const { normalizeUsername } = require('../helpers/onboarding')
 const asyncHandler = require('../helpers/asyncHandler')
+const { verifyStripeSignature } = require('../helpers/stripeIdentity')
+const { applyIdentityEvent, startIdentitySession } = require('../helpers/identitySession')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
@@ -401,44 +403,40 @@ router.post(
 
 
 router.post(
+    '/identity/session',
+    verifyAccessToken,
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id)
+        if (!user) throw createError.NotFound('User not found')
+        const result = await startIdentitySession(user)
+        res.send(result)
+    })
+)
+
+router.post(
+    '/stripe/webhook',
+    asyncHandler(async (req, res) => {
+        const payload = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : ''
+        if (!payload) throw createError.BadRequest('Expected a raw webhook body')
+        const valid = verifyStripeSignature(
+            payload,
+            req.get('stripe-signature'),
+            process.env.STRIPE_WEBHOOK_SECRET
+        )
+        if (!valid) throw createError.BadRequest('Invalid Stripe signature')
+        await applyIdentityEvent(JSON.parse(payload))
+        res.send({ received: true })
+    })
+)
+
+router.post(
     '/verifyIdentity',
     verifyAccessToken,
     authLimiter,
     validate(verifyIdentitySchema),
-    asyncHandler(async (req, res) => {
-        const user = await User.findById(req.user._id)
-        if (!user) throw createError.NotFound('User not found')
-
-        if (user.isVerified) {
-            return res.send({
-                ok: true,
-                isVerified: true,
-                identityVerifiedAt: user.identityVerifiedAt || null,
-                verificationStatus: 'complete',
-                message: 'Identity already verified.',
-            })
-        }
-
-        const identityVerifiedAt = new Date()
-        await User.updateOne(
-            { _id: user._id },
-            {
-                $set: {
-                    isVerified: true,
-                    identityVerifiedAt,
-                    lastActiveAt: new Date(),
-                },
-            }
-        )
-
-        res.send({
-            ok: true,
-            isVerified: true,
-            identityVerifiedAt,
-            verificationStatus: 'complete',
-            source: req.body.source || 'settings',
-            message: 'Identity verified.',
-        })
+    asyncHandler(async () => {
+        throw createError.BadRequest('Identity is confirmed by Stripe.')
     })
 )
 
