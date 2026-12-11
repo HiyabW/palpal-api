@@ -42,18 +42,7 @@ function birthdayFromAge(age) {
     return date
 }
 
-function moveByDate(monthsFromNow) {
-    const date = new Date()
-    date.setMonth(date.getMonth() + monthsFromNow)
-    date.setDate(1)
-    return date
-}
-
-function moveWithinDays(daysFromNow) {
-    const date = new Date()
-    date.setDate(date.getDate() + daysFromNow)
-    return date
-}
+const SEED_MOVE_IN_DATE = new Date(Date.UTC(2027, 2, 1))
 
 const {
     PROMPT_CATALOG,
@@ -185,7 +174,7 @@ const seedProfiles = [
         budget: [{ min: 1200, max: 1800 }],
         city: [CITY],
         leaseType: ['Monthly', 'Sublease'],
-        expectedMoveOut: moveByDate(2),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Very Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -205,7 +194,7 @@ const seedProfiles = [
         budget: [{ min: 1400, max: 2000 }],
         city: [CITY],
         leaseType: ['Annual', 'Monthly'],
-        expectedMoveOut: moveByDate(2),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: "Don't care",
         smokerPreferences: "Don't care",
@@ -225,7 +214,7 @@ const seedProfiles = [
         budget: [{ min: 1600, max: 2200 }],
         city: [CITY],
         leaseType: ['Monthly'],
-        expectedMoveOut: moveByDate(3),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Very Important',
         petPreferences: 'Yes',
         smokerPreferences: 'No',
@@ -245,7 +234,7 @@ const seedProfiles = [
         budget: [{ min: 1800, max: 2400 }],
         city: [CITY],
         leaseType: ['Annual'],
-        expectedMoveOut: moveByDate(2),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -265,7 +254,7 @@ const seedProfiles = [
         budget: [{ min: 1300, max: 1900 }],
         city: [CITY],
         leaseType: ['Sublease', 'Monthly'],
-        expectedMoveOut: moveByDate(4),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Not Important',
         petPreferences: "Don't care",
         smokerPreferences: "Don't care",
@@ -285,7 +274,7 @@ const seedProfiles = [
         budget: [{ min: 1100, max: 1700 }],
         city: [CITY],
         leaseType: ['Monthly'],
-        expectedMoveOut: moveByDate(2),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Very Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -305,7 +294,7 @@ const seedProfiles = [
         budget: [{ min: 2800, max: 3700 }],
         city: [CITY],
         leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -325,7 +314,7 @@ const seedProfiles = [
         budget: [{ min: 3000, max: 3800 }],
         city: [CITY],
         leaseType: ['Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -345,7 +334,7 @@ const seedProfiles = [
         budget: [{ min: 2600, max: 3600 }],
         city: [CITY],
         leaseType: ['Monthly'],
-        expectedMoveOut: moveByDate(1),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Very Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -365,7 +354,7 @@ const seedProfiles = [
         budget: [{ min: 2400, max: 3500 }],
         city: [CITY],
         leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -385,7 +374,7 @@ const seedProfiles = [
         budget: [{ min: 3200, max: 3900 }],
         city: [CITY],
         leaseType: ['Annual', 'Monthly'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -405,7 +394,7 @@ const seedProfiles = [
         budget: [{ min: 2900, max: 3750 }],
         city: [CITY],
         leaseType: ['Monthly'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -425,7 +414,7 @@ const seedProfiles = [
         budget: [{ min: 2700, max: 3650 }],
         city: [CITY],
         leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -445,7 +434,7 @@ const seedProfiles = [
         budget: [{ min: 3100, max: 3740 }],
         city: [CITY],
         leaseType: ['Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -465,7 +454,7 @@ const seedProfiles = [
         budget: [{ min: 2500, max: 3600 }],
         city: [CITY],
         leaseType: ['Monthly'],
-        expectedMoveOut: moveByDate(1),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Very Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -485,7 +474,7 @@ const seedProfiles = [
         budget: [{ min: 3300, max: 3850 }],
         city: [CITY],
         leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
@@ -505,7 +494,7 @@ const seedProfiles = [
         budget: [{ min: 2200, max: 3400 }],
         city: [CITY],
         leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: moveWithinDays(7),
+        expectedMoveOut: SEED_MOVE_IN_DATE,
         cleanlinessPreferences: 'Somewhat Important',
         petPreferences: 'No',
         smokerPreferences: 'No',
