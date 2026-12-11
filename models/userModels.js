@@ -133,6 +133,14 @@ const UserSchema = new Schema({
         type: Date,
         required: false
     },
+    /** ± months around expectedMoveOut for feed filter/score (KAN-125). */
+    moveInFlexibilityMonths: {
+        type: Number,
+        required: false,
+        min: 0,
+        max: 12,
+        default: 0,
+    },
     hobbies: {
         type: Array,
         required: false

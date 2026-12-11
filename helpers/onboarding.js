@@ -9,6 +9,7 @@ const SLIM_REQUIRED_FIELDS = [
     'genderPreferences',
     'username',
     'phone',
+    'expectedMoveOut',
 ]
 
 function normalizeUsername(raw) {
