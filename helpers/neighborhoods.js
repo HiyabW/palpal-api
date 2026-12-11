@@ -14,6 +14,9 @@ const SNAP_MAX_MILES = 15
 const PARTIAL_MAX_METERS = PARTIAL_MAX_MILES * METERS_PER_MILE
 const FEED_MAX_METERS = FEED_MAX_MILES * METERS_PER_MILE
 
+/** In-memory options served by REST / used by feed scoring. Synced from Mongo. */
+let neighborhoodCache = NEIGHBORHOODS.map((neighborhood) => ({ ...neighborhood }))
+
 class LocationError extends Error {
     constructor(message, status = 422) {
         super(message)
@@ -50,15 +53,58 @@ function publicNeighborhood(neighborhood) {
     }
 }
 
+function setNeighborhoodCache(docs) {
+    neighborhoodCache = (docs || []).map((doc) => publicNeighborhood(doc))
+    return neighborhoodCache
+}
+
+/**
+ * Upsert the launch-metro catalog into Mongo and refresh the in-memory cache.
+ * Safe to call on API boot, seed scripts, and GET /locations/neighborhoods.
+ */
+async function ensureNeighborhoodsSeeded({ force = false } = {}) {
+    const Neighborhood = require('../models/neighborhoodModels')
+    const count = await Neighborhood.countDocuments()
+    if (count === 0 || force) {
+        const ops = NEIGHBORHOODS.map((neighborhood) => ({
+            updateOne: {
+                filter: { id: neighborhood.id },
+                update: {
+                    $set: {
+                        id: neighborhood.id,
+                        name: neighborhood.name,
+                        metro: neighborhood.metro,
+                        city: neighborhood.city,
+                        lat: neighborhood.lat,
+                        lng: neighborhood.lng,
+                    },
+                },
+                upsert: true,
+            },
+        }))
+        if (ops.length) {
+            await Neighborhood.bulkWrite(ops, { ordered: false })
+        }
+    }
+
+    const docs = await Neighborhood.find().sort({ metro: 1, name: 1 }).lean()
+    if (!docs.length) {
+        return setNeighborhoodCache(NEIGHBORHOODS)
+    }
+    return setNeighborhoodCache(docs)
+}
+
 function listNeighborhoods() {
-    return NEIGHBORHOODS.map(publicNeighborhood)
+    return neighborhoodCache.map(publicNeighborhood)
 }
 
 function getNeighborhood(id) {
     const raw = String(id || '').trim().toLowerCase()
     if (!raw) return null
-    return NEIGHBORHOODS.find((neighborhood) => neighborhood.id === raw)
-        || NEIGHBORHOODS.find((neighborhood) => normalizePlace(neighborhood.name) === normalizePlace(raw))
+    return neighborhoodCache.find((neighborhood) => neighborhood.id === raw)
+        || neighborhoodCache.find(
+            (neighborhood) => normalizePlace(neighborhood.name) === normalizePlace(raw)
+        )
         || null
 }
 
@@ -75,7 +121,7 @@ function pointInMetro(lat, lng) {
 
 function nearestNeighborhood(lat, lng) {
     let best = null
-    for (const neighborhood of NEIGHBORHOODS) {
+    for (const neighborhood of neighborhoodCache) {
         const miles = haversineMiles(lat, lng, neighborhood.lat, neighborhood.lng)
         if (!best || miles < best.miles) {
             best = { neighborhood, miles }
@@ -85,12 +131,12 @@ function nearestNeighborhood(lat, lng) {
 }
 
 function matchCatalog(normalizedQuery) {
-    const exact = NEIGHBORHOODS.find(
+    const exact = neighborhoodCache.find(
         (neighborhood) => normalizePlace(neighborhood.name) === normalizedQuery
     )
     if (exact) return exact
     if (normalizedQuery.length < 4) return null
-    const partials = NEIGHBORHOODS.filter((neighborhood) => (
+    const partials = neighborhoodCache.filter((neighborhood) => (
         normalizePlace(neighborhood.name).includes(normalizedQuery)
     ))
     return partials.length === 1 ? partials[0] : null
@@ -234,6 +280,7 @@ module.exports = {
     PARTIAL_MAX_MILES,
     SNAP_MAX_MILES,
     defaultNeighborhood,
+    ensureNeighborhoodsSeeded,
     geocodeToMetroPoint,
     getNeighborhood,
     haversineMiles,
@@ -243,5 +290,6 @@ module.exports = {
     locationScoreExpression,
     nearestNeighborhood,
     resolveNeighborhoodQuery,
+    setNeighborhoodCache,
     userPoint,
 }

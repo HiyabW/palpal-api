@@ -5,7 +5,6 @@ const User = require('../models/userModels')
 const { invalidateFeedCache, invalidateChatCache } = require('../helpers/redis')
 const {
     SEED_PASSWORD,
-    CITY,
     HEYAB_EMAIL,
     upsertAllSeedUsers,
     seedHeyabMutualMatches,
@@ -26,7 +25,9 @@ async function seedChatUsers() {
     })
 
     const seededUsers = await upsertAllSeedUsers()
-    console.log(`\nSeeded ${seededUsers.length} users in ${CITY}.`)
+    console.log(
+        `\nSeeded ${seededUsers.length} users across PadPal neighborhood options (LA & NY).`
+    )
 
     const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
     if (heyabUser) {

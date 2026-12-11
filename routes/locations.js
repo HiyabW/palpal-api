@@ -4,11 +4,13 @@ const createError = require('http-errors')
 const asyncHandler = require('../helpers/asyncHandler')
 const {
     LocationError,
+    ensureNeighborhoodsSeeded,
     listNeighborhoods,
     resolveNeighborhoodQuery,
 } = require('../helpers/neighborhoods')
 
 router.get('/neighborhoods', asyncHandler(async (req, res) => {
+    await ensureNeighborhoodsSeeded()
     res.send({ neighborhoods: listNeighborhoods() })
 }))
 
