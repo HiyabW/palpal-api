@@ -10,6 +10,13 @@ const {
   selectSeedEmailsForPinterest,
   pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
+const {
+  FEED_MAX_MILES,
+  getNeighborhood,
+  haversineMiles,
+  userPoint,
+} = require('../helpers/neighborhoods')
+const { candidateInMoveInWindow } = require('../helpers/moveIn')
 
 describe('seed prompts + verification', () => {
   test('seeds exactly 100 profiles', () => {
@@ -109,5 +116,51 @@ describe('seed prompts + verification', () => {
       }
     }
     expect(boards.size).toBeGreaterThan(1)
+  })
+
+  test('seed move-in dates vary across 2027 with mixed flexibility', () => {
+    const years = new Set()
+    const months = new Set()
+    const flexValues = new Set()
+
+    for (const profile of seedProfiles) {
+      const moveIn = new Date(profile.expectedMoveOut)
+      expect(moveIn.getUTCFullYear()).toBe(2027)
+      years.add(moveIn.getUTCFullYear())
+      months.add(moveIn.getUTCMonth())
+      expect(typeof profile.moveInFlexibilityMonths).toBe('number')
+      expect(profile.moveInFlexibilityMonths).toBeGreaterThanOrEqual(0)
+      expect(profile.moveInFlexibilityMonths).toBeLessThanOrEqual(6)
+      flexValues.add(profile.moveInFlexibilityMonths)
+    }
+
+    expect(years).toEqual(new Set([2027]))
+    expect(months.size).toBeGreaterThanOrEqual(6)
+    expect(flexValues.size).toBeGreaterThanOrEqual(3)
+  })
+
+  test('about 80% of seed profiles stay inside the Santa Monica feed radius', () => {
+    const origin = getNeighborhood('santa-monica')
+    const inRange = seedProfiles.filter((profile) => {
+      const point = userPoint(profile)
+      expect(point).toBeTruthy()
+      return haversineMiles(origin.lat, origin.lng, point.lat, point.lng) <= FEED_MAX_MILES
+    })
+    const ratio = inRange.length / seedProfiles.length
+    expect(ratio).toBeGreaterThanOrEqual(0.8)
+    expect(ratio).toBeLessThan(1)
+    expect(seedProfiles.some((profile) => profile.metro === 'new-york')).toBe(true)
+  })
+
+  test('mid-2027 ±6 months keeps all seed move-ins in the heyab test window', () => {
+    const viewer = {
+      expectedMoveOut: new Date(Date.UTC(2027, 5, 15)),
+      moveInFlexibilityMonths: 6,
+    }
+    const today = new Date('2026-12-11T00:00:00.000Z')
+    const inWindow = seedProfiles.filter((profile) =>
+      candidateInMoveInWindow(viewer, profile.expectedMoveOut, today)
+    )
+    expect(inWindow).toHaveLength(seedProfiles.length)
   })
 })
