@@ -23,6 +23,7 @@ const PROFILE_FIELD_KEYS = [
     'smokerPreferences',
     'bio',
     'expectedMoveOut',
+    'moveInFlexibilityMonths',
     'hobbies',
     'instagram',
     'twitter',

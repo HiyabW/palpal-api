@@ -52,6 +52,7 @@ const surveySchema = Joi.object({
     smokerPreferences: Joi.string().optional(),
     bio: Joi.string().allow('').optional(),
     expectedMoveOut: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
+    moveInFlexibilityMonths: Joi.number().integer().min(0).max(12).optional(),
     hobbies: Joi.array().items(Joi.string()).optional(),
     instagram: Joi.string().trim().allow('').max(300).optional(),
     twitter: Joi.string().trim().allow('').max(300).optional(),

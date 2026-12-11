@@ -76,6 +76,8 @@ const slimSurvey = {
     budget: [{ min: 1000, max: 2500 }],
     city: ['Los Angeles'],
     roomsMode: 'fill',
+    expectedMoveOut: '2027-06-01T00:00:00.000Z',
+    moveInFlexibilityMonths: 2,
     prompts: [
         {
             id: requiredSignupPrompt.id,

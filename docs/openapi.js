@@ -1137,7 +1137,13 @@ const spec = {
                     petPreferences: { type: 'string' },
                     smokerPreferences: { type: 'string' },
                     bio: { type: 'string' },
-                    expectedMoveOut: { type: 'string', description: 'Date or date-time string' },
+                    expectedMoveOut: { type: 'string', description: 'Preferred move-in date (date or date-time string)' },
+                    moveInFlexibilityMonths: {
+                        type: 'integer',
+                        minimum: 0,
+                        maximum: 12,
+                        description: '± months around preferred move-in date for feed matching (KAN-125).',
+                    },
                     hobbies: { type: 'array', items: { type: 'string' } },
                     instagram: {
                         type: 'string',

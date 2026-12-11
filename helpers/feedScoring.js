@@ -5,6 +5,11 @@ const {
     locationScoreExpression,
     userPoint,
 } = require('./neighborhoods')
+const {
+    moveInMatchFilter,
+    moveInScore,
+    normalizeFlexibility,
+} = require('./moveIn')
 
 const EXCLUDED_USER_ID = new ObjectId('673eed0fd24e7b1c05d6616e')
 
@@ -30,12 +35,6 @@ function getAge(today, birthday) {
     return age
 }
 
-function isInSameMonth(date1, date2) {
-    const dateObj1 = new Date(date1)
-    const dateObj2 = new Date(date2)
-    return dateObj1.getMonth() === dateObj2.getMonth()
-}
-
 function hasOverlap(arr1 = [], arr2 = []) {
     return arr1.some((item) => arr2.includes(item))
 }
@@ -52,9 +51,7 @@ function computeScore(currUser, candidate, today = new Date()) {
     if (Math.abs(currUserBudgetMax - userBudgetMax) <= 200) {
         score += 5
     }
-    if (isInSameMonth(currUser.expectedMoveOut, candidate.expectedMoveOut)) {
-        score += 5
-    }
+    score += moveInScore(currUser, candidate.expectedMoveOut)
     if (hasOverlap(currUser.leaseType, candidate.leaseType)) {
         score += 5
     }
@@ -86,11 +83,94 @@ function computeScore(currUser, candidate, today = new Date()) {
     return score
 }
 
+function buildMoveInScoreExpression(currUser) {
+    const preferred = currUser.expectedMoveOut
+        ? new Date(currUser.expectedMoveOut)
+        : null
+    if (!preferred || !Number.isFinite(preferred.getTime())) {
+        return 0
+    }
+
+    const flex = normalizeFlexibility(currUser.moveInFlexibilityMonths)
+    const preferredYear = preferred.getUTCFullYear()
+    const preferredMonth = preferred.getUTCMonth() + 1
+    const preferredDay = preferred.getUTCDate()
+
+    const monthDeltaExpr = {
+        $abs: {
+            $add: [
+                {
+                    $multiply: [
+                        {
+                            $subtract: [
+                                { $year: '$expectedMoveOut' },
+                                preferredYear,
+                            ],
+                        },
+                        12,
+                    ],
+                },
+                {
+                    $subtract: [{ $month: '$expectedMoveOut' }, preferredMonth],
+                },
+            ],
+        },
+    }
+
+    if (flex === 0) {
+        return {
+            $cond: [
+                {
+                    $and: [
+                        { $eq: [{ $year: '$expectedMoveOut' }, preferredYear] },
+                        { $eq: [{ $month: '$expectedMoveOut' }, preferredMonth] },
+                        { $eq: [{ $dayOfMonth: '$expectedMoveOut' }, preferredDay] },
+                    ],
+                },
+                5,
+                0,
+            ],
+        }
+    }
+
+    return {
+        $cond: [
+            { $gt: [monthDeltaExpr, flex] },
+            0,
+            {
+                $cond: [
+                    { $eq: [monthDeltaExpr, 0] },
+                    5,
+                    {
+                        $max: [
+                            1,
+                            {
+                                $round: [
+                                    {
+                                        $divide: [
+                                            {
+                                                $multiply: [
+                                                    5,
+                                                    { $subtract: [flex, monthDeltaExpr] },
+                                                ],
+                                            },
+                                            flex,
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    }
+}
+
 function buildScoreExpression(currUser) {
     const currUserBudgetMax = currUser.budget[0].max
     const ageMin = currUser.agePreferences[0].min
     const ageMax = currUser.agePreferences[0].max
-    const currUserExpectedMoveOutMonth = new Date(currUser.expectedMoveOut).getMonth() + 1
     const currUserLeaseType = currUser.leaseType || []
     const currUserHobbies = currUser.hobbies || []
 
@@ -132,13 +212,7 @@ function buildScoreExpression(currUser) {
                     },
                 },
             },
-            {
-                $cond: [
-                    { $eq: [{ $month: '$expectedMoveOut' }, currUserExpectedMoveOutMonth] },
-                    5,
-                    0,
-                ],
-            },
+            buildMoveInScoreExpression(currUser),
             {
                 $cond: [
                     {
@@ -210,7 +284,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
             $nin: [EXCLUDED_USER_ID, currUserId, ...extraExcludedIds],
         },
         email: { $ne: currUser.email },
-        expectedMoveOut: { $gt: today },
+        ...moveInMatchFilter(currUser, today),
     }
     const firstStage = point
         ? {
