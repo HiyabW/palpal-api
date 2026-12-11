@@ -44,7 +44,10 @@ const seedPinterestBoardCache = new Map()
 
 function portraitUrls(gender, startIdx, count = 3) {
     const base = gender === 'Man' ? 'men' : 'women'
-    return Array.from({ length: count }, (_, i) => `https://randomuser.me/api/portraits/${base}/${startIdx + i}.jpg`)
+    return Array.from({ length: count }, (_, i) => {
+        const idx = ((startIdx + i) % 100 + 100) % 100
+        return `https://randomuser.me/api/portraits/${base}/${idx}.jpg`
+    })
 }
 
 function birthdayFromAge(age) {
@@ -115,8 +118,14 @@ function hashString(value) {
     return hash
 }
 
+/** Some cards show a single photo; others show a full set of three. */
+function seedPhotoCount(email) {
+    return hashString(`photos:${email}`) % 2 === 0 ? 1 : 3
+}
+
 function buildSeedPrompts(email) {
     const hash = hashString(email)
+    const count = 1 + (hashString(`prompts:${email}`) % 3) // 1, 2, or 3
     const required = getRequiredSignupPrompt()
     const prompts = [
         {
@@ -127,10 +136,17 @@ function buildSeedPrompts(email) {
         },
     ]
 
-    // ~half of seed users also get a second optional prompt for feed variety.
-    if (hash % 2 === 0) {
-        const optionals = PROMPT_CATALOG.filter((entry) => !entry.required)
-        const optional = optionals[hash % optionals.length]
+    const optionals = PROMPT_CATALOG.filter((entry) => entry.id !== required.id).sort(
+        (a, b) => {
+            const diff =
+                hashString(`prompt-pick:${email}:${a.id}`) -
+                hashString(`prompt-pick:${email}:${b.id}`)
+            return diff || a.id.localeCompare(b.id)
+        }
+    )
+
+    for (let i = 0; i < count - 1 && i < optionals.length; i += 1) {
+        const optional = optionals[i]
         const answers = OPTIONAL_PROMPT_ANSWERS[optional.id] || [
             'still figuring this one out.',
         ]
@@ -138,7 +154,7 @@ function buildSeedPrompts(email) {
             id: optional.id,
             emoji: optional.emoji,
             prompt: optional.prompt,
-            answer: answers[hash % answers.length],
+            answer: answers[(hash + i) % answers.length],
         })
     }
 
@@ -213,354 +229,392 @@ async function loadSeedPinterestBoard(url) {
     return board
 }
 
-const seedProfiles = [
+const SEED_USER_COUNT = 100
+
+/** Hand-tuned bios kept for the original named seed accounts. */
+const SEED_CORE_PERSONAS = [
     {
-        email: 'seed.alice@padpal.dev',
+        slug: 'alice',
         name: 'Alice',
-        phone: '5550101001',
         gender: 'Woman',
         genderPreferences: ['Men', 'Women'],
-        age: birthdayFromAge(24),
-        agePreferences: [{ min: 22, max: 30 }],
-        budget: [{ min: 1200, max: 1800 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Sublease'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Very Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['Cooking', 'Hiking', 'Movies'],
+        ageYears: 24,
         bio: 'Grad student looking for a quiet roommate near UCLA.',
-        images: portraitUrls('Woman', 1),
+        hobbies: ['Cooking', 'Hiking', 'Movies'],
     },
     {
-        email: 'seed.brian@padpal.dev',
+        slug: 'brian',
         name: 'Brian',
-        phone: '5550101002',
         gender: 'Man',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(27),
-        agePreferences: [{ min: 23, max: 32 }],
-        budget: [{ min: 1400, max: 2000 }],
-        city: [CITY],
-        leaseType: ['Annual', 'Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: "Don't care",
-        smokerPreferences: "Don't care",
-        guestPreferences: 'Very Often',
-        hobbies: ['Gym', 'Video Games', 'Cooking'],
+        ageYears: 27,
         bio: 'Software engineer, early career, loves hosting game nights.',
-        images: portraitUrls('Man', 1),
+        hobbies: ['Gym', 'Video Games', 'Cooking'],
     },
     {
-        email: 'seed.carmen@padpal.dev',
+        slug: 'carmen',
         name: 'Carmen',
-        phone: '5550101003',
         gender: 'Woman',
         genderPreferences: ['Women', 'Non binary'],
-        age: birthdayFromAge(29),
-        agePreferences: [{ min: 25, max: 35 }],
-        budget: [{ min: 1600, max: 2200 }],
-        city: [CITY],
-        leaseType: ['Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Very Important',
-        petPreferences: 'Yes',
-        smokerPreferences: 'No',
-        guestPreferences: 'Never',
-        hobbies: ['Fashion', 'Makeup', 'Movies'],
+        ageYears: 29,
         bio: 'Creative director with a small dog. Needs a pet-friendly place.',
-        images: portraitUrls('Woman', 4),
+        hobbies: ['Fashion', 'Makeup', 'Movies'],
     },
     {
-        email: 'seed.david@padpal.dev',
+        slug: 'david',
         name: 'David',
-        phone: '5550101004',
         gender: 'Man',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(31),
-        agePreferences: [{ min: 26, max: 36 }],
-        budget: [{ min: 1800, max: 2400 }],
-        city: [CITY],
-        leaseType: ['Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['Hiking', 'Gym', 'Cooking'],
+        ageYears: 31,
         bio: 'Product manager relocating to LA for work.',
-        images: portraitUrls('Man', 4),
+        hobbies: ['Hiking', 'Gym', 'Cooking'],
     },
     {
-        email: 'seed.elena@padpal.dev',
+        slug: 'elena',
         name: 'Elena',
-        phone: '5550101005',
         gender: 'Non binary',
         genderPreferences: ['Men', 'Women', 'Non binary'],
-        age: birthdayFromAge(26),
-        agePreferences: [{ min: 22, max: 32 }],
-        budget: [{ min: 1300, max: 1900 }],
-        city: [CITY],
-        leaseType: ['Sublease', 'Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Not Important',
-        petPreferences: "Don't care",
-        smokerPreferences: "Don't care",
-        guestPreferences: 'Very Often',
-        hobbies: ['Video Games', 'Movies', 'Fashion'],
+        ageYears: 26,
         bio: 'Freelance designer looking for a flexible sublease downtown.',
-        images: portraitUrls('Woman', 7),
+        hobbies: ['Video Games', 'Movies', 'Fashion'],
     },
     {
-        email: 'seed.frank@padpal.dev',
+        slug: 'frank',
         name: 'Frank',
-        phone: '5550101006',
         gender: 'Man',
         genderPreferences: ['Men', 'Women'],
-        age: birthdayFromAge(23),
-        agePreferences: [{ min: 21, max: 28 }],
-        budget: [{ min: 1100, max: 1700 }],
-        city: [CITY],
-        leaseType: ['Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Very Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Never',
-        hobbies: ['Gym', 'Hiking', 'Cooking'],
+        ageYears: 23,
         bio: 'Nursing student seeking a clean, quiet apartment share.',
-        images: portraitUrls('Man', 7),
+        hobbies: ['Gym', 'Hiking', 'Cooking'],
     },
     {
-        email: 'seed.gina@padpal.dev',
+        slug: 'gina',
         name: 'Gina',
-        phone: '5550101007',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(22),
-        agePreferences: [{ min: 20, max: 30 }],
-        budget: [{ min: 2800, max: 3700 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['👗 Fashion', '💄 Makeup', 'Movies'],
+        ageYears: 22,
         bio: 'Stylist in West LA looking for a roommate who keeps things tidy.',
-        images: portraitUrls('Woman', 10),
+        hobbies: ['👗 Fashion', '💄 Makeup', 'Movies'],
     },
     {
-        email: 'seed.hannah@padpal.dev',
+        slug: 'hannah',
         name: 'Hannah',
-        phone: '5550101008',
         gender: 'Woman',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(25),
-        agePreferences: [{ min: 22, max: 32 }],
-        budget: [{ min: 3000, max: 3800 }],
-        city: [CITY],
-        leaseType: ['Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['💄 Makeup', 'Cooking', 'Hiking'],
+        ageYears: 25,
         bio: 'Marketing coordinator, early riser, loves brunch spots in Silver Lake.',
-        images: portraitUrls('Woman', 13),
+        hobbies: ['💄 Makeup', 'Cooking', 'Hiking'],
     },
     {
-        email: 'seed.isabel@padpal.dev',
+        slug: 'isabel',
         name: 'Isabel',
-        phone: '5550101009',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(28),
-        agePreferences: [{ min: 24, max: 35 }],
-        budget: [{ min: 2600, max: 3600 }],
-        city: [CITY],
-        leaseType: ['Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Very Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Never',
-        hobbies: ['👗 Fashion', 'Gym', 'Movies'],
+        ageYears: 28,
         bio: 'Film production assistant seeking a calm home base near Hollywood.',
-        images: portraitUrls('Woman', 16),
+        hobbies: ['👗 Fashion', 'Gym', 'Movies'],
     },
     {
-        email: 'seed.jade@padpal.dev',
+        slug: 'jade',
         name: 'Jade',
-        phone: '5550101010',
         gender: 'Woman',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(21),
-        agePreferences: [{ min: 19, max: 28 }],
-        budget: [{ min: 2400, max: 3500 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['👗 Fashion', '💄 Makeup', 'Video Games'],
+        ageYears: 21,
         bio: 'USC senior studying design. Quiet during finals week.',
-        images: portraitUrls('Woman', 19),
+        hobbies: ['👗 Fashion', '💄 Makeup', 'Video Games'],
     },
     {
-        email: 'seed.kira@padpal.dev',
+        slug: 'kira',
         name: 'Kira',
-        phone: '5550101011',
         gender: 'Woman',
         genderPreferences: ['Women', 'Non binary'],
-        age: birthdayFromAge(30),
-        agePreferences: [{ min: 25, max: 38 }],
-        budget: [{ min: 3200, max: 3900 }],
-        city: [CITY],
-        leaseType: ['Annual', 'Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['Cooking', '👗 Fashion', 'Hiking'],
+        ageYears: 30,
         bio: 'Healthcare admin relocating from the Valley. Non-smoker household only.',
-        images: portraitUrls('Woman', 22),
+        hobbies: ['Cooking', '👗 Fashion', 'Hiking'],
     },
     {
-        email: 'seed.luna@padpal.dev',
+        slug: 'luna',
         name: 'Luna',
-        phone: '5550101012',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(26),
-        agePreferences: [{ min: 22, max: 32 }],
-        budget: [{ min: 2900, max: 3750 }],
-        city: [CITY],
-        leaseType: ['Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Very Often',
-        hobbies: ['💄 Makeup', 'Movies', 'Cooking'],
+        ageYears: 26,
         bio: 'Content creator with a flexible schedule. Down for monthly lease.',
-        images: portraitUrls('Woman', 25),
+        hobbies: ['💄 Makeup', 'Movies', 'Cooking'],
     },
     {
-        email: 'seed.maya@padpal.dev',
+        slug: 'maya',
         name: 'Maya',
-        phone: '5550101013',
         gender: 'Woman',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(24),
-        agePreferences: [{ min: 21, max: 30 }],
-        budget: [{ min: 2700, max: 3650 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['👗 Fashion', 'Gym', '💄 Makeup'],
+        ageYears: 24,
         bio: 'Boutique retail manager. Looking for someone equally into fashion and fitness.',
-        images: portraitUrls('Woman', 28),
+        hobbies: ['👗 Fashion', 'Gym', '💄 Makeup'],
     },
     {
-        email: 'seed.nina@padpal.dev',
+        slug: 'nina',
         name: 'Nina',
-        phone: '5550101014',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(27),
-        agePreferences: [{ min: 23, max: 34 }],
-        budget: [{ min: 3100, max: 3740 }],
-        city: [CITY],
-        leaseType: ['Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['Hiking', 'Cooking', '👗 Fashion'],
+        ageYears: 27,
         bio: 'Teacher at an LA charter school. Prefers annual leases when possible.',
-        images: portraitUrls('Woman', 31),
+        hobbies: ['Hiking', 'Cooking', '👗 Fashion'],
     },
     {
-        email: 'seed.olivia@padpal.dev',
+        slug: 'olivia',
         name: 'Olivia',
-        phone: '5550101015',
         gender: 'Woman',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(23),
-        agePreferences: [{ min: 20, max: 29 }],
-        budget: [{ min: 2500, max: 3600 }],
-        city: [CITY],
-        leaseType: ['Monthly'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Very Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Never',
-        hobbies: ['💄 Makeup', '👗 Fashion', 'Movies'],
+        ageYears: 23,
         bio: 'Grad student at UCLA Anderson. Needs a clean, quiet place to study.',
-        images: portraitUrls('Woman', 34),
+        hobbies: ['💄 Makeup', '👗 Fashion', 'Movies'],
     },
     {
-        email: 'seed.priya@padpal.dev',
+        slug: 'priya',
         name: 'Priya',
-        phone: '5550101016',
         gender: 'Woman',
         genderPreferences: ['Women', 'Men'],
-        age: birthdayFromAge(29),
-        agePreferences: [{ min: 25, max: 36 }],
-        budget: [{ min: 3300, max: 3850 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['Cooking', '💄 Makeup', 'Gym'],
+        ageYears: 29,
         bio: 'Product designer at a startup. Open to monthly or annual lease.',
-        images: portraitUrls('Woman', 37),
+        hobbies: ['Cooking', '💄 Makeup', 'Gym'],
     },
     {
-        email: 'seed.quinn@padpal.dev',
+        slug: 'quinn',
         name: 'Quinn',
-        phone: '5550101017',
         gender: 'Woman',
         genderPreferences: ['Women'],
-        age: birthdayFromAge(20),
-        agePreferences: [{ min: 18, max: 28 }],
-        budget: [{ min: 2200, max: 3400 }],
-        city: [CITY],
-        leaseType: ['Monthly', 'Annual'],
-        expectedMoveOut: SEED_MOVE_IN_DATE,
-        cleanlinessPreferences: 'Somewhat Important',
-        petPreferences: 'No',
-        smokerPreferences: 'No',
-        guestPreferences: 'Sometimes',
-        hobbies: ['👗 Fashion', 'Video Games', '💄 Makeup'],
+        ageYears: 20,
         bio: 'Community college transfer heading to CSUN. First time living with a roommate.',
-        images: portraitUrls('Woman', 40),
+        hobbies: ['👗 Fashion', 'Video Games', '💄 Makeup'],
     },
-].map((profile, index) => ({
-    ...profile,
-    ...locationFieldsFor(SEED_NEIGHBORHOOD_IDS[index % SEED_NEIGHBORHOOD_IDS.length]),
-    ...buildSeedSocials(profile.email),
-    prompts: buildSeedPrompts(profile.email),
-    isVerified: seedIsVerified(profile.email),
-}))
+]
+
+const SEED_EXTRA_PERSONAS = [
+    { slug: 'ria', name: 'Ria', gender: 'Woman' },
+    { slug: 'sam', name: 'Sam', gender: 'Non binary' },
+    { slug: 'tara', name: 'Tara', gender: 'Woman' },
+    { slug: 'uma', name: 'Uma', gender: 'Woman' },
+    { slug: 'victor', name: 'Victor', gender: 'Man' },
+    { slug: 'wren', name: 'Wren', gender: 'Non binary' },
+    { slug: 'xavier', name: 'Xavier', gender: 'Man' },
+    { slug: 'yara', name: 'Yara', gender: 'Woman' },
+    { slug: 'zoe', name: 'Zoe', gender: 'Woman' },
+    { slug: 'adrian', name: 'Adrian', gender: 'Man' },
+    { slug: 'blair', name: 'Blair', gender: 'Non binary' },
+    { slug: 'celeste', name: 'Celeste', gender: 'Woman' },
+    { slug: 'diego', name: 'Diego', gender: 'Man' },
+    { slug: 'eden', name: 'Eden', gender: 'Woman' },
+    { slug: 'felix', name: 'Felix', gender: 'Man' },
+    { slug: 'gwen', name: 'Gwen', gender: 'Woman' },
+    { slug: 'harper', name: 'Harper', gender: 'Woman' },
+    { slug: 'ivan', name: 'Ivan', gender: 'Man' },
+    { slug: 'jordan', name: 'Jordan', gender: 'Non binary' },
+    { slug: 'kenji', name: 'Kenji', gender: 'Man' },
+    { slug: 'leia', name: 'Leia', gender: 'Woman' },
+    { slug: 'miles', name: 'Miles', gender: 'Man' },
+    { slug: 'nora', name: 'Nora', gender: 'Woman' },
+    { slug: 'omar', name: 'Omar', gender: 'Man' },
+    { slug: 'paige', name: 'Paige', gender: 'Woman' },
+    { slug: 'reed', name: 'Reed', gender: 'Man' },
+    { slug: 'sasha', name: 'Sasha', gender: 'Non binary' },
+    { slug: 'tess', name: 'Tess', gender: 'Woman' },
+    { slug: 'uri', name: 'Uri', gender: 'Man' },
+    { slug: 'vera', name: 'Vera', gender: 'Woman' },
+    { slug: 'wade', name: 'Wade', gender: 'Man' },
+    { slug: 'xena', name: 'Xena', gender: 'Woman' },
+    { slug: 'yasmin', name: 'Yasmin', gender: 'Woman' },
+    { slug: 'zane', name: 'Zane', gender: 'Man' },
+    { slug: 'aisha', name: 'Aisha', gender: 'Woman' },
+    { slug: 'beau', name: 'Beau', gender: 'Man' },
+    { slug: 'cara', name: 'Cara', gender: 'Woman' },
+    { slug: 'devon', name: 'Devon', gender: 'Non binary' },
+    { slug: 'elise', name: 'Elise', gender: 'Woman' },
+    { slug: 'finn', name: 'Finn', gender: 'Man' },
+    { slug: 'grace', name: 'Grace', gender: 'Woman' },
+    { slug: 'hugo', name: 'Hugo', gender: 'Man' },
+    { slug: 'iris', name: 'Iris', gender: 'Woman' },
+    { slug: 'jules', name: 'Jules', gender: 'Non binary' },
+    { slug: 'kai', name: 'Kai', gender: 'Man' },
+    { slug: 'lana', name: 'Lana', gender: 'Woman' },
+    { slug: 'marco', name: 'Marco', gender: 'Man' },
+    { slug: 'nadia', name: 'Nadia', gender: 'Woman' },
+    { slug: 'otto', name: 'Otto', gender: 'Man' },
+    { slug: 'piper', name: 'Piper', gender: 'Woman' },
+    { slug: 'quincy', name: 'Quincy', gender: 'Man' },
+    { slug: 'rosa', name: 'Rosa', gender: 'Woman' },
+    { slug: 'seth', name: 'Seth', gender: 'Man' },
+    { slug: 'talia', name: 'Talia', gender: 'Woman' },
+    { slug: 'ulysses', name: 'Ulysses', gender: 'Man' },
+    { slug: 'violet', name: 'Violet', gender: 'Woman' },
+    { slug: 'wes', name: 'Wes', gender: 'Man' },
+    { slug: 'xiomara', name: 'Xiomara', gender: 'Woman' },
+    { slug: 'yusef', name: 'Yusef', gender: 'Man' },
+    { slug: 'zara', name: 'Zara', gender: 'Woman' },
+    { slug: 'amira', name: 'Amira', gender: 'Woman' },
+    { slug: 'bodhi', name: 'Bodhi', gender: 'Man' },
+    { slug: 'chloe', name: 'Chloe', gender: 'Woman' },
+    { slug: 'dante', name: 'Dante', gender: 'Man' },
+    { slug: 'emery', name: 'Emery', gender: 'Non binary' },
+    { slug: 'freya', name: 'Freya', gender: 'Woman' },
+    { slug: 'gabriel', name: 'Gabriel', gender: 'Man' },
+    { slug: 'hazel', name: 'Hazel', gender: 'Woman' },
+    { slug: 'isaac', name: 'Isaac', gender: 'Man' },
+    { slug: 'juniper', name: 'Juniper', gender: 'Woman' },
+    { slug: 'knox', name: 'Knox', gender: 'Man' },
+    { slug: 'lila', name: 'Lila', gender: 'Woman' },
+    { slug: 'mateo', name: 'Mateo', gender: 'Man' },
+    { slug: 'noelle', name: 'Noelle', gender: 'Woman' },
+    { slug: 'orion', name: 'Orion', gender: 'Man' },
+    { slug: 'phoenix', name: 'Phoenix', gender: 'Non binary' },
+    { slug: 'remy', name: 'Remy', gender: 'Non binary' },
+    { slug: 'sierra', name: 'Sierra', gender: 'Woman' },
+    { slug: 'theo', name: 'Theo', gender: 'Man' },
+    { slug: 'una', name: 'Una', gender: 'Woman' },
+    { slug: 'val', name: 'Val', gender: 'Non binary' },
+    { slug: 'wyatt', name: 'Wyatt', gender: 'Man' },
+    { slug: 'aya', name: 'Aya', gender: 'Woman' },
+]
+
+const HOBBY_POOLS = [
+    ['Cooking', 'Hiking', 'Movies'],
+    ['Gym', 'Video Games', 'Cooking'],
+    ['👗 Fashion', '💄 Makeup', 'Movies'],
+    ['Hiking', 'Gym', 'Cooking'],
+    ['Video Games', 'Movies', 'Fashion'],
+    ['Cooking', '👗 Fashion', 'Hiking'],
+    ['💄 Makeup', 'Movies', 'Cooking'],
+    ['👗 Fashion', 'Gym', '💄 Makeup'],
+    ['Hiking', 'Cooking', '👗 Fashion'],
+    ['💄 Makeup', '👗 Fashion', 'Movies'],
+]
+
+const BIO_TEMPLATES = [
+    (name) => `${name} is new to the area and looking for a respectful roommate.`,
+    (name) => `${name} works hybrid and wants a calm place after long days.`,
+    (name) => `${name} loves weekend farmers markets and tidy shared kitchens.`,
+    (name) => `${name} is finishing school and needs somewhere quiet to study.`,
+    (name) => `${name} hosts occasional game nights but keeps weeknights mellow.`,
+    (name) => `${name} is relocating for work and open to monthly or annual leases.`,
+    (name) => `${name} prefers a clean apartment and clear chore communication.`,
+    (name) => `${name} is an early riser looking for a roommate with similar energy.`,
+]
+
+const GENDER_PREF_OPTIONS = [
+    ['Women'],
+    ['Men'],
+    ['Women', 'Men'],
+    ['Men', 'Women'],
+    ['Women', 'Non binary'],
+    ['Men', 'Women', 'Non binary'],
+]
+
+const CLEANLINESS_OPTIONS = ['Very Important', 'Somewhat Important', 'Not Important']
+const YES_NO_OPTIONS = ['Yes', 'No', "Don't care"]
+const GUEST_OPTIONS = ['Never', 'Sometimes', 'Very Often']
+const LEASE_OPTIONS = [
+    ['Monthly'],
+    ['Annual'],
+    ['Monthly', 'Annual'],
+    ['Sublease', 'Monthly'],
+    ['Monthly', 'Sublease'],
+]
+
+function portraitGender(gender) {
+    return gender === 'Man' ? 'Man' : 'Woman'
+}
+
+function buildGeneratedPersona(entry, index) {
+    const hash = hashString(`persona:${entry.slug}`)
+    const ageYears = 20 + (hash % 14)
+    const budgetMin = 1100 + (hash % 20) * 100
+    return {
+        slug: entry.slug,
+        name: entry.name,
+        gender: entry.gender,
+        genderPreferences: GENDER_PREF_OPTIONS[hash % GENDER_PREF_OPTIONS.length],
+        ageYears,
+        agePreferences: [{ min: Math.max(18, ageYears - 4), max: ageYears + 8 }],
+        budget: [{ min: budgetMin, max: budgetMin + 600 + (hash % 5) * 100 }],
+        leaseType: LEASE_OPTIONS[hash % LEASE_OPTIONS.length],
+        cleanlinessPreferences: CLEANLINESS_OPTIONS[hash % CLEANLINESS_OPTIONS.length],
+        petPreferences: YES_NO_OPTIONS[hash % YES_NO_OPTIONS.length],
+        smokerPreferences: hash % 4 === 0 ? "Don't care" : 'No',
+        guestPreferences: GUEST_OPTIONS[hash % GUEST_OPTIONS.length],
+        hobbies: HOBBY_POOLS[hash % HOBBY_POOLS.length],
+        bio: BIO_TEMPLATES[hash % BIO_TEMPLATES.length](entry.name),
+        portraitStart: (index * 3) % 100,
+    }
+}
+
+function buildSeedBaseProfiles() {
+    const core = SEED_CORE_PERSONAS.map((persona, index) => {
+        const hash = hashString(`persona:${persona.slug}`)
+        const budgetMin = 1200 + (hash % 22) * 100
+        return {
+            ...persona,
+            agePreferences: [
+                {
+                    min: Math.max(18, persona.ageYears - 3),
+                    max: persona.ageYears + 7,
+                },
+            ],
+            budget: [{ min: budgetMin, max: budgetMin + 700 }],
+            leaseType: LEASE_OPTIONS[hash % LEASE_OPTIONS.length],
+            cleanlinessPreferences:
+                CLEANLINESS_OPTIONS[hash % CLEANLINESS_OPTIONS.length],
+            petPreferences: YES_NO_OPTIONS[hash % YES_NO_OPTIONS.length],
+            smokerPreferences: hash % 5 === 0 ? "Don't care" : 'No',
+            guestPreferences: GUEST_OPTIONS[hash % GUEST_OPTIONS.length],
+            portraitStart: (index * 3) % 100,
+        }
+    })
+
+    const extras = SEED_EXTRA_PERSONAS.map((entry, index) =>
+        buildGeneratedPersona(entry, core.length + index)
+    )
+
+    const combined = [...core, ...extras]
+    if (combined.length < SEED_USER_COUNT) {
+        throw new Error(
+            `Need ${SEED_USER_COUNT} seed personas, only have ${combined.length}`
+        )
+    }
+    return combined.slice(0, SEED_USER_COUNT)
+}
+
+const seedProfiles = buildSeedBaseProfiles().map((persona, index) => {
+    const email = `seed.${persona.slug}@padpal.dev`
+    const photoCount = seedPhotoCount(email)
+    return {
+        email,
+        name: persona.name,
+        phone: String(5550101001 + index),
+        gender: persona.gender,
+        genderPreferences: persona.genderPreferences,
+        age: birthdayFromAge(persona.ageYears),
+        agePreferences: persona.agePreferences,
+        budget: persona.budget,
+        city: [CITY],
+        leaseType: persona.leaseType,
+        expectedMoveOut: SEED_MOVE_IN_DATE,
+        cleanlinessPreferences: persona.cleanlinessPreferences,
+        petPreferences: persona.petPreferences,
+        smokerPreferences: persona.smokerPreferences,
+        guestPreferences: persona.guestPreferences,
+        hobbies: persona.hobbies,
+        bio: persona.bio,
+        images: portraitUrls(
+            portraitGender(persona.gender),
+            persona.portraitStart,
+            photoCount
+        ),
+        ...locationFieldsFor(
+            SEED_NEIGHBORHOOD_IDS[index % SEED_NEIGHBORHOOD_IDS.length]
+        ),
+        ...buildSeedSocials(email),
+        prompts: buildSeedPrompts(email),
+        isVerified: seedIsVerified(email),
+    }
+})
 
 function usernameFromEmail(email) {
     return email.split('@')[0].replace(/\./g, '_')
@@ -634,9 +688,10 @@ async function upsertSeedUser(profile, options = {}) {
 
     await Image.deleteMany({ owner: user._id })
 
-    const imageDocs = (images || []).map((url) => ({
+    const imageDocs = (images || []).map((url, imageIndex) => ({
         owner: user._id,
         image: url,
+        order: imageIndex,
     }))
     await Image.insertMany(imageDocs)
 
@@ -741,11 +796,13 @@ module.exports = {
     CITY,
     HEYAB_EMAIL,
     REQUIRED_SIGNUP_PROMPT,
+    SEED_USER_COUNT,
     SEED_PINTEREST_BOARD_URLS,
     seedProfiles,
     buildSeedPrompts,
     buildSeedSocials,
     seedIsVerified,
+    seedPhotoCount,
     selectSeedEmailsForPinterest,
     pickSeedPinterestBoardUrl,
     upsertAllSeedUsers,
