@@ -152,6 +152,57 @@ describe('Pinterest board snapshot', () => {
         expect(res.body.user.pinterestBoard.pins).toHaveLength(1)
     })
 
+    test('follows a pin.it link through the Pinterest shortener', async () => {
+        const user = await registerAndLogin(app)
+        const calls = []
+        setPinterestBoardFetch(async (url) => {
+            calls.push(String(url))
+            const target = String(url)
+            if (target.includes('pin.it')) {
+                return {
+                    ok: false,
+                    status: 308,
+                    headers: {
+                        get: (name) =>
+                            String(name).toLowerCase() === 'location'
+                                ? 'https://api.pinterest.com/url_shortener/abc123/redirect/'
+                                : null,
+                    },
+                    json: async () => ({}),
+                }
+            }
+            if (target.includes('api.pinterest.com')) {
+                return {
+                    ok: false,
+                    status: 302,
+                    headers: {
+                        get: (name) =>
+                            String(name).toLowerCase() === 'location'
+                                ? 'https://www.pinterest.com/padpal/clothez/?invite_code=abc&sender=1'
+                                : null,
+                    },
+                    json: async () => ({}),
+                }
+            }
+            return jsonResponse(boardPayload([pin('424605071136961057')]))
+        })
+
+        const res = await request(app)
+            .patch('/auth/profile')
+            .set(authHeader(user.accessToken))
+            .send({ pinterestBoardUrl: 'https://pin.it/abc123' })
+            .expect(200)
+
+        expect(calls).toEqual([
+            'https://pin.it/abc123',
+            'https://api.pinterest.com/url_shortener/abc123/redirect/',
+            'https://widgets.pinterest.com/v3/pidgets/boards/padpal/clothez/pins/',
+        ])
+        expect(res.body.user.pinterestBoard.url).toBe(
+            'https://www.pinterest.com/padpal/clothez/'
+        )
+    })
+
     test('rejects links that are not a public board and never fetches them', async () => {
         const user = await registerAndLogin(app)
         const calls = []

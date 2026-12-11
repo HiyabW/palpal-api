@@ -42,6 +42,8 @@ function badRequest(message) {
     return createError.BadRequest(message)
 }
 
+const NON_PAGE_HOSTS = new Set(['api.pinterest.com', 'widgets.pinterest.com'])
+
 function hostKind(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
     if (host === 'pin.it' || host === 'www.pin.it') return 'short'
@@ -49,6 +51,11 @@ function hostKind(hostname) {
     if (/^(?:[a-z0-9-]+\.)?pinterest\.(?:co\.)?[a-z]{2}$/.test(host)) return 'site'
     if (/^(?:[a-z0-9-]+\.)?pinterest\.com\.[a-z]{2}$/.test(host)) return 'site'
     return null
+}
+
+function isPageHost(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
+    return hostKind(host) === 'site' && !NON_PAGE_HOSTS.has(host)
 }
 
 function decodeText(value, max) {
@@ -151,7 +158,7 @@ async function resolveBoard(raw) {
             throw badRequest('That short link did not lead to a Pinterest board.')
         }
         current = next
-        if (hostKind(current.hostname) === 'site') {
+        if (isPageHost(current.hostname)) {
             return parseBoardPath(current)
         }
     }
