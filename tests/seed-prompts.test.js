@@ -5,6 +5,12 @@ const {
   buildSeedSocials,
   seedIsVerified,
 } = require('../scripts/seed-data')
+const {
+  FEED_MAX_MILES,
+  getNeighborhood,
+  haversineMiles,
+  userPoint,
+} = require('../helpers/neighborhoods')
 
 describe('seed prompts + verification', () => {
   test('every seed profile has the required signup fun prompt', () => {
@@ -47,5 +53,21 @@ describe('seed prompts + verification', () => {
     )
     expect(buildSeedSocials('seed.gina@padpal.dev').instagram).toContain('gina')
     expect(buildSeedSocials('seed.gina@padpal.dev').tiktok).toContain('gina')
+  })
+
+  test('about 80% of seed profiles stay inside the Santa Monica feed radius', () => {
+    const origin = getNeighborhood('santa-monica')
+    expect(origin).toBeTruthy()
+
+    const inRange = seedProfiles.filter((profile) => {
+      const point = userPoint(profile)
+      expect(point).toBeTruthy()
+      return haversineMiles(origin.lat, origin.lng, point.lat, point.lng) <= FEED_MAX_MILES
+    })
+
+    const ratio = inRange.length / seedProfiles.length
+    expect(ratio).toBeGreaterThanOrEqual(0.8)
+    expect(ratio).toBeLessThan(1)
+    expect(seedProfiles.some((profile) => profile.metro === 'new-york')).toBe(true)
   })
 })

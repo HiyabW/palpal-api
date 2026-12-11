@@ -4,29 +4,32 @@ const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
 
+// ~80% within FEED_MAX_MILES of Santa Monica (heyab's seed anchor); ~20% far/out-of-metro
+// so distance filtering still has negative cases after KAN-107.
 const SEED_NEIGHBORHOOD_IDS = [
     'santa-monica',
+    'pasadena',
     'venice',
-    'culver-city',
     'westwood',
-    'manhattan-beach',
+    'culver-city',
+    'marina-del-rey',
     'west-hollywood',
     'brentwood',
-    'marina-del-rey',
+    'mar-vista',
+    'playa-vista',
+    'beverly-hills',
+    'westchester',
     'mid-wilshire',
-    'koreatown',
-    'pasadena',
-    'williamsburg',
-    'park-slope',
-    'astoria',
-    'echo-park',
+    'pacific-palisades',
+    'baldwin-hills',
     'silver-lake',
-    'midtown',
+    'williamsburg',
 ]
 
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
+const HEYAB_SEED_NEIGHBORHOOD_ID = 'santa-monica'
 const MESSAGES_PER_CHAT = 70
 
 function portraitUrls(gender, startIdx, count = 3) {
@@ -656,6 +659,7 @@ module.exports = {
     SEED_PASSWORD,
     CITY,
     HEYAB_EMAIL,
+    HEYAB_SEED_NEIGHBORHOOD_ID,
     REQUIRED_SIGNUP_PROMPT,
     seedProfiles,
     buildSeedPrompts,
