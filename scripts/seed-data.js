@@ -3,6 +3,7 @@ const { locationFieldsFor } = require('../helpers/neighborhoods')
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
+const { loadPinterestBoard } = require('../helpers/pinterestBoard')
 
 const SEED_NEIGHBORHOOD_IDS = [
     'santa-monica',
@@ -28,6 +29,18 @@ const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
 const MESSAGES_PER_CHAT = 70
+
+/** Public boards used when seeding ~80% of profiles with a Pinterest snapshot. */
+const SEED_PINTEREST_BOARD_URLS = [
+    'https://pin.it/4l8Pj9nY1',
+    'https://pin.it/40Z2AR75j',
+    'https://pin.it/212723Q8H',
+    'https://pin.it/7GxfulcfE',
+    'https://pin.it/18P2fbecM',
+    'https://pin.it/48SwhqIBF',
+]
+
+const seedPinterestBoardCache = new Map()
 
 function portraitUrls(gender, startIdx, count = 3) {
     const base = gender === 'Man' ? 'men' : 'women'
@@ -160,6 +173,44 @@ function buildSeedSocials(email) {
     }
 
     return socials
+}
+
+/**
+ * Deterministically pick ~rate of emails (stable shuffle by hash) for Pinterest boards.
+ * @param {string[]} emails
+ * @param {number} [rate=0.8]
+ * @returns {Set<string>}
+ */
+function selectSeedEmailsForPinterest(emails, rate = 0.8) {
+    const sorted = [...emails].sort((a, b) => {
+        const diff =
+            hashString(`pinterest:pick:${a}`) - hashString(`pinterest:pick:${b}`)
+        return diff || a.localeCompare(b)
+    })
+    const count = Math.round(emails.length * rate)
+    return new Set(sorted.slice(0, count))
+}
+
+/**
+ * Pick a board URL for a seed email, or null when that user is in the ~20% without one.
+ * @param {string} email
+ * @param {Set<string>} selectedEmails
+ * @returns {string|null}
+ */
+function pickSeedPinterestBoardUrl(email, selectedEmails) {
+    if (!selectedEmails.has(email)) return null
+    const index =
+        hashString(`pinterest:board:${email}`) % SEED_PINTEREST_BOARD_URLS.length
+    return SEED_PINTEREST_BOARD_URLS[index]
+}
+
+async function loadSeedPinterestBoard(url) {
+    if (seedPinterestBoardCache.has(url)) {
+        return seedPinterestBoardCache.get(url)
+    }
+    const board = await loadPinterestBoard(url)
+    seedPinterestBoardCache.set(url, board)
+    return board
 }
 
 const seedProfiles = [
@@ -515,8 +566,32 @@ function usernameFromEmail(email) {
     return email.split('@')[0].replace(/\./g, '_')
 }
 
-async function upsertSeedUser(profile) {
+async function upsertSeedUser(profile, options = {}) {
     const { images, ...userFields } = profile
+    const selectedEmails =
+        options.pinterestEmails ||
+        selectSeedEmailsForPinterest(seedProfiles.map((entry) => entry.email))
+
+    let pinterestBoard = profile.pinterestBoard
+    if (pinterestBoard === undefined) {
+        const boardUrl =
+            profile.pinterestBoardUrl !== undefined
+                ? profile.pinterestBoardUrl
+                : pickSeedPinterestBoardUrl(profile.email, selectedEmails)
+        if (boardUrl) {
+            try {
+                pinterestBoard = await loadSeedPinterestBoard(boardUrl)
+            } catch (err) {
+                console.warn(
+                    `  ! Pinterest board skipped for ${profile.email}: ${err.message}`
+                )
+                pinterestBoard = null
+            }
+        } else {
+            pinterestBoard = null
+        }
+    }
+
     const seedProfile = {
         ...userFields,
         username: profile.username || usernameFromEmail(profile.email),
@@ -534,13 +609,24 @@ async function upsertSeedUser(profile) {
         ...(profile.instagram || profile.twitter || profile.tiktok
             ? {}
             : buildSeedSocials(profile.email)),
+        ...(pinterestBoard ? { pinterestBoard } : {}),
     }
+
+    // Avoid persisting helper-only fields from profile overrides.
+    delete seedProfile.pinterestBoardUrl
 
     let user = await User.findOne({ email: profile.email })
 
     if (user) {
         user.set(seedProfile)
         await user.save()
+        if (!pinterestBoard) {
+            await User.updateOne(
+                { _id: user._id },
+                { $unset: { pinterestBoard: 1 } }
+            )
+            user = await User.findById(user._id)
+        }
     } else {
         user = new User(seedProfile)
         await user.save()
@@ -559,11 +645,20 @@ async function upsertSeedUser(profile) {
 
 async function upsertAllSeedUsers() {
     const seededUsers = []
+    const pinterestEmails = selectSeedEmailsForPinterest(
+        seedProfiles.map((profile) => profile.email)
+    )
+    console.log(
+        `Assigning Pinterest boards to ${pinterestEmails.size}/${seedProfiles.length} seed users (~80%).`
+    )
 
     for (const profile of seedProfiles) {
-        const user = await upsertSeedUser(profile)
+        const user = await upsertSeedUser(profile, { pinterestEmails })
         seededUsers.push(user)
-        console.log(`  ✓ ${user.email}`)
+        const boardNote = user.pinterestBoard?.url
+            ? ` [pinterest: ${user.pinterestBoard.name || user.pinterestBoard.url}]`
+            : ''
+        console.log(`  ✓ ${user.email}${boardNote}`)
     }
 
     return seededUsers
@@ -646,10 +741,13 @@ module.exports = {
     CITY,
     HEYAB_EMAIL,
     REQUIRED_SIGNUP_PROMPT,
+    SEED_PINTEREST_BOARD_URLS,
     seedProfiles,
     buildSeedPrompts,
     buildSeedSocials,
     seedIsVerified,
+    selectSeedEmailsForPinterest,
+    pickSeedPinterestBoardUrl,
     upsertAllSeedUsers,
     seedHeyabMutualMatches,
     seedHeyabChatMessages,
