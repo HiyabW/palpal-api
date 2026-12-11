@@ -54,9 +54,6 @@ const surveySchema = Joi.object({
     expectedMoveOut: Joi.alternatives().try(Joi.date(), Joi.string()).optional(),
     moveInFlexibilityMonths: Joi.number().integer().min(0).max(12).optional(),
     hobbies: Joi.array().items(Joi.string()).optional(),
-    instagram: Joi.string().trim().allow('').max(300).optional(),
-    twitter: Joi.string().trim().allow('').max(300).optional(),
-    tiktok: Joi.string().trim().allow('').max(300).optional(),
     prompts: Joi.array()
         .items(
             Joi.object({
@@ -71,7 +68,9 @@ const surveySchema = Joi.object({
     createdAt: Joi.date().optional(),
     joinedAt: Joi.date().optional(),
     verifiedOnly: Joi.boolean().optional(),
-}).min(1)
+})
+    .min(1)
+    .prefs({ stripUnknown: true })
 
 const profilePatchSchema = surveySchema.keys({
     images: Joi.array().items(Joi.string()).optional(),
