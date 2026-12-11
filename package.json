@@ -28,7 +28,7 @@
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
     "nodemon": "^3.1.7",
-    "openai": "4.0.0",
+    "openai": "7.71.0",
     "redis-commander": "^0.8.0"
   },
   "devDependencies": {
