@@ -170,4 +170,26 @@ describe('PATCH /auth/profile', () => {
         expect(await Image.countDocuments({ owner: user.id })).toBe(1)
         expect(deleteObject).not.toHaveBeenCalled()
     })
+
+    test('verified feed filter persists and does not mark the account verified', async () => {
+        const user = await registerAndLogin(app)
+
+        await request(app)
+            .patch('/auth/profile')
+            .set(authHeader(user.accessToken))
+            .send({ verifiedOnly: true })
+            .expect(200)
+
+        const me = await request(app)
+            .get('/auth/me')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(me.body.user.verifiedOnly).toBe(true)
+        expect(me.body.user.isVerified).toBe(false)
+
+        const dbUser = await User.findById(user.id)
+        expect(dbUser.verifiedOnly).toBe(true)
+        expect(dbUser.isVerified).toBe(false)
+    })
 })

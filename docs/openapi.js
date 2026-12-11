@@ -1013,6 +1013,10 @@ const spec = {
                         type: 'boolean',
                         description: 'True after FaceID / identity verification completes',
                     },
+                    verifiedOnly: {
+                        type: 'boolean',
+                        description: 'When true, the feed only includes people with isVerified',
+                    },
                     identityVerifiedAt: {
                         type: 'string',
                         format: 'date-time',
@@ -1155,6 +1159,10 @@ const spec = {
                         minimum: 0,
                         maximum: 12,
                         description: '± months around preferred move-in date for feed matching (KAN-125).',
+                    },
+                    verifiedOnly: {
+                        type: 'boolean',
+                        description: 'When true, the feed only includes identity-verified people.',
                     },
                     hobbies: { type: 'array', items: { type: 'string' } },
                     instagram: {

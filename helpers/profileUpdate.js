@@ -31,6 +31,7 @@ const PROFILE_FIELD_KEYS = [
     'prompts',
     'createdAt',
     'joinedAt',
+    'verifiedOnly',
 ]
 
 /**
@@ -48,6 +49,10 @@ async function applyProfileUpdate(userId, body) {
         if (body[key] !== undefined) {
             allowedFields[key] = body[key]
         }
+    }
+
+    if (allowedFields.verifiedOnly !== undefined) {
+        allowedFields.verifiedOnly = allowedFields.verifiedOnly === true
     }
 
     if (body.username !== undefined) {

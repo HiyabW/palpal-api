@@ -179,6 +179,11 @@ const UserSchema = new Schema({
         type: Boolean,
         default: false,
     },
+    // Feed filter: only show people who have finished identity verification.
+    verifiedOnly: {
+        type: Boolean,
+        default: false,
+    },
     identityVerifiedAt: {
         type: Date,
         required: false,
