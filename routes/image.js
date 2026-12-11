@@ -3,7 +3,6 @@ const multer = require('multer');
 const router = express.Router();
 const createError = require('http-errors')
 var Image = require('../models/imageModels');
-var User = require('../models/userModels')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { reorderImagesSchema } = require('../helpers/validationSchema')
@@ -11,6 +10,11 @@ const {
     findOwnerImagesSorted,
     nextImageOrder,
 } = require('../helpers/imageOrder')
+const {
+    MAX_PROFILE_PHOTOS,
+    MIN_PROFILE_PHOTOS,
+    assertPhotoCount,
+} = require('../helpers/profileLimits')
 const {
     ALLOWED_CONTENT_TYPES,
     createPresignedUpload,
@@ -104,6 +108,9 @@ router.post('/addImages', asyncHandler(async (req, res, next) => {
         error.status = 400
         throw error
     }
+
+    const existingCount = await Image.countDocuments({ owner: req.user._id })
+    assertPhotoCount(existingCount + images.length)
 
     let order = await nextImageOrder(req.user._id)
 
@@ -207,24 +214,23 @@ router.post('/deleteImage', asyncHandler(async (req, res, next) => {
         throw error
     }
 
+    const existingCount = await Image.countDocuments({ owner: req.user._id })
+    if (existingCount <= MIN_PROFILE_PHOTOS) {
+        throw createError.BadRequest(
+            `Keep at least ${MIN_PROFILE_PHOTOS} profile photo`
+        )
+    }
+
     await deleteImageByUrl(imageUrl)
     await Image.deleteOne({ owner: req.user._id, image: imageUrl })
 
     res.send({ success: true })
 }));
 
-router.post('/deleteImages', asyncHandler(async (req, res, next) => {
-    const user = await User.findOne({ _id: req.user._id })
-    const existingImages = await Image.find({ owner: user._id })
-
-    await Promise.all(existingImages.map(async (imageDoc) => {
-        await deleteImageByUrl(imageDoc.image)
-    }))
-
-    const deletedImagesResult = await Image.deleteMany({ owner: user._id })
-    console.log(deletedImagesResult)
-
-    res.send({ success: true })
+router.post('/deleteImages', asyncHandler(async (req, res) => {
+    throw createError.BadRequest(
+        `Profiles must keep ${MIN_PROFILE_PHOTOS}–${MAX_PROFILE_PHOTOS} photos; use DELETE for individual removals`
+    )
 }));
 
 module.exports = router;

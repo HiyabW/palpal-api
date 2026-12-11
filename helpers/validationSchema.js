@@ -63,7 +63,8 @@ const surveySchema = Joi.object({
                 emoji: Joi.string().trim().allow('').optional(),
             })
         )
-        .max(5)
+        .min(1)
+        .max(3)
         .optional(),
     createdAt: Joi.date().optional(),
     joinedAt: Joi.date().optional(),
@@ -73,7 +74,7 @@ const surveySchema = Joi.object({
     .prefs({ stripUnknown: true })
 
 const profilePatchSchema = surveySchema.keys({
-    images: Joi.array().items(Joi.string()).optional(),
+    images: Joi.array().items(Joi.string()).min(1).max(3).optional(),
     pinterestBoardUrl: Joi.string().trim().max(500).allow('', null).optional(),
 })
 

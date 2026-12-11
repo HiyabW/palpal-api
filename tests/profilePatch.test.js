@@ -3,6 +3,7 @@ jest.mock('../helpers/storage', () => {
     return {
         ...actual,
         deleteObject: jest.fn(async () => undefined),
+        deleteImageByUrl: jest.fn(async () => undefined),
     }
 })
 
@@ -10,7 +11,7 @@ const request = require('supertest')
 const { app } = require('../app')
 const User = require('../models/userModels')
 const Image = require('../models/imageModels')
-const { buildPublicUrl, deleteObject } = require('../helpers/storage')
+const { buildPublicUrl, deleteImageByUrl, deleteObject } = require('../helpers/storage')
 const {
     authHeader,
     clearDb,
@@ -37,6 +38,7 @@ describe('PATCH /auth/profile', () => {
     beforeEach(async () => {
         await clearDb()
         deleteObject.mockClear()
+        deleteImageByUrl.mockClear()
     })
 
     test('updates text without touching images when images omitted', async () => {
@@ -79,14 +81,14 @@ describe('PATCH /auth/profile', () => {
 
         expect(res.body.images.map((img) => img.image)).toEqual([added, keep])
         expect(res.body.images.map((img) => img.order)).toEqual([0, 1])
-        expect(deleteObject).toHaveBeenCalledTimes(1)
-        expect(deleteObject).toHaveBeenCalledWith(`profiles/${user.id}/remove.jpg`)
+        expect(deleteImageByUrl).toHaveBeenCalledTimes(1)
+        expect(deleteImageByUrl).toHaveBeenCalledWith(remove)
 
         const docs = await Image.find({ owner: user.id }).sort({ order: 1 })
         expect(docs.map((doc) => doc.image)).toEqual([added, keep])
     })
 
-    test('images: [] clears all tracked photos', async () => {
+    test('images: [] is rejected; profiles must keep 1–3 photos', async () => {
         const user = await registerAndLogin(app)
         const one = photoUrl(user.id, 'one.jpg')
         const two = photoUrl(user.id, 'two.jpg')
@@ -99,11 +101,25 @@ describe('PATCH /auth/profile', () => {
             .patch('/auth/profile')
             .set(authHeader(user.accessToken))
             .send({ images: [] })
-            .expect(200)
+            .expect(400)
 
-        expect(res.body.images).toEqual([])
+        expect(res.body.error.message).toMatch(/1|photo|at least|min/i)
+        expect(await Image.countDocuments({ owner: user.id })).toBe(2)
+        expect(deleteImageByUrl).not.toHaveBeenCalled()
+    })
+
+    test('rejects more than 3 profile photos', async () => {
+        const user = await registerAndLogin(app)
+        const urls = ['a', 'b', 'c', 'd'].map((name) => photoUrl(user.id, `${name}.jpg`))
+
+        const res = await request(app)
+            .patch('/auth/profile')
+            .set(authHeader(user.accessToken))
+            .send({ images: urls })
+            .expect(400)
+
+        expect(res.body.error.message).toMatch(/3|max|at most|photo/i)
         expect(await Image.countDocuments({ owner: user.id })).toBe(0)
-        expect(deleteObject).toHaveBeenCalledTimes(2)
     })
 
     test('rejects foreign or non-bucket image URLs', async () => {
@@ -162,7 +178,7 @@ describe('PATCH /auth/profile', () => {
         expect(dbUser.bio).toBe('from survey')
         expect(dbUser.isOnboarded).toBe(true)
         expect(await Image.countDocuments({ owner: user.id })).toBe(1)
-        expect(deleteObject).not.toHaveBeenCalled()
+        expect(deleteImageByUrl).not.toHaveBeenCalled()
     })
 
     test('verified feed filter persists and does not mark the account verified', async () => {
