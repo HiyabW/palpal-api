@@ -39,7 +39,7 @@ describe('PATCH /auth/profile', () => {
         deleteObject.mockClear()
     })
 
-    test('updates text and socials without touching images when images omitted', async () => {
+    test('updates text without touching images when images omitted', async () => {
         const user = await registerAndLogin(app)
         const existingUrl = photoUrlFor(user.id)
         await Image.create({ owner: user.id, image: existingUrl, order: 0 })
@@ -49,17 +49,11 @@ describe('PATCH /auth/profile', () => {
             .set(authHeader(user.accessToken))
             .send({
                 bio: 'Hello from PATCH',
-                instagram: 'https://instagram.com/demo.padpal',
-                twitter: '',
-                tiktok: 'https://www.tiktok.com/@demo.padpal',
             })
             .expect(200)
 
         expect(res.body.isOnboarded).toBe(false)
         expect(res.body.user.bio).toBe('Hello from PATCH')
-        expect(res.body.user.instagram).toBe('https://instagram.com/demo.padpal')
-        expect(res.body.user.twitter).toBe('')
-        expect(res.body.user.tiktok).toBe('https://www.tiktok.com/@demo.padpal')
         expect(res.body.images).toHaveLength(1)
         expect(res.body.images[0].image).toBe(existingUrl)
         expect(deleteObject).not.toHaveBeenCalled()

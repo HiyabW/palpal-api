@@ -40,6 +40,13 @@ const { normalizeUsername } = require('../helpers/onboarding')
 const asyncHandler = require('../helpers/asyncHandler')
 const { verifyStripeSignature } = require('../helpers/stripeIdentity')
 const { applyIdentityEvent, startIdentitySession } = require('../helpers/identitySession')
+const {
+    assertProvider,
+    buildAuthorizeUrl,
+    completeOAuthCallback,
+    disconnectProvider,
+    publicSocialConnections,
+} = require('../helpers/socialOAuth')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
@@ -106,6 +113,7 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             instagram: user.instagram || '',
             twitter: user.twitter || '',
             tiktok: user.tiktok || '',
+            socialConnections: publicSocialConnections(user),
             theme: user.theme === 'light' ? 'light' : 'dark',
         },
     })
@@ -457,6 +465,53 @@ router.post(
     validate(verifyIdentitySchema),
     asyncHandler(async () => {
         throw createError.BadRequest('Identity is confirmed by Stripe.')
+    })
+)
+
+router.get(
+    '/social/:provider/start',
+    verifyAccessToken,
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const provider = assertProvider(req.params.provider)
+        const { url } = buildAuthorizeUrl(provider, { userId: req.user._id })
+        res.send({ url, provider })
+    })
+)
+
+router.get(
+    '/social/:provider/callback',
+    asyncHandler(async (req, res) => {
+        const provider = assertProvider(req.params.provider)
+        const location = await completeOAuthCallback({
+            provider,
+            code: req.query.code,
+            state: req.query.state,
+            error: req.query.error,
+            errorDescription: req.query.error_description,
+        })
+        res.redirect(302, location)
+    })
+)
+
+router.delete(
+    '/social/:provider',
+    verifyAccessToken,
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const provider = assertProvider(req.params.provider)
+        const user = await disconnectProvider(req.user._id, provider)
+        res.send({
+            ok: true,
+            provider,
+            user: {
+                id: user._id,
+                instagram: user.instagram || '',
+                twitter: user.twitter || '',
+                tiktok: user.tiktok || '',
+                socialConnections: publicSocialConnections(user),
+            },
+        })
     })
 )
 

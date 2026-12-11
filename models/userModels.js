@@ -157,6 +157,21 @@ const UserSchema = new Schema({
         type: String,
         required: false,
     },
+    // OAuth-verified social ownership (KAN-141). Legacy string fields above remain for seed/display.
+    socialConnections: {
+        instagram: {
+            providerUserId: { type: String, required: false },
+            handle: { type: String, required: false },
+            profileUrl: { type: String, required: false },
+            verifiedAt: { type: Date, required: false },
+        },
+        twitter: {
+            providerUserId: { type: String, required: false },
+            handle: { type: String, required: false },
+            profileUrl: { type: String, required: false },
+            verifiedAt: { type: Date, required: false },
+        },
+    },
     prompts: {
         type: [
             {
@@ -201,6 +216,14 @@ const UserSchema = new Schema({
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
 UserSchema.index({ location: '2dsphere' })
+UserSchema.index(
+    { 'socialConnections.instagram.providerUserId': 1 },
+    { unique: true, sparse: true }
+)
+UserSchema.index(
+    { 'socialConnections.twitter.providerUserId': 1 },
+    { unique: true, sparse: true }
+)
 
 function isBcryptHash(value) {
     return typeof value === 'string' && /^\$2[aby]\$/.test(value)
