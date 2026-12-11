@@ -5,6 +5,7 @@ const { locationFieldsFor, LocationError } = require('./neighborhoods')
 const { invalidateFeedCache } = require('./redis')
 const { normalizePromptAnswers } = require('./promptCatalog')
 const { normalizePhoneDigits } = require('./phoneVerify')
+const { assertPhoneAvailable } = require('./uniquePhone')
 const { loadPinterestBoard } = require('./pinterestBoard')
 
 const PROFILE_FIELD_KEYS = [
@@ -90,6 +91,7 @@ async function applyProfileUpdate(userId, body) {
         allowedFields.phone = nextPhone
         const previous = normalizePhoneDigits(existingUser.phone || '')
         if (nextPhone !== previous) {
+            await assertPhoneAvailable(nextPhone, userId)
             allowedFields.phoneVerifiedAt = null
         }
     }

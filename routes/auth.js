@@ -35,6 +35,11 @@ const {
     hashToken,
     normalizeEmail,
 } = require('../helpers/emailChange')
+const {
+    findUserByLoginIdentifier,
+    syntheticEmailForPhone,
+} = require('../helpers/authIdentity')
+const { assertPhoneAvailable } = require('../helpers/uniquePhone')
 const { deleteAccountData } = require('../helpers/deleteAccount')
 const { applyProfileUpdate } = require('../helpers/profileUpdate')
 const { listProfileImages, syncProfileImages } = require('../helpers/syncProfileImages')
@@ -147,6 +152,7 @@ router.post(
     validate(phoneSendCodeSchema),
     asyncHandler(async (req, res) => {
         const phone = normalizePhoneDigits(req.body.phone)
+        await assertPhoneAvailable(phone, req.user._id)
         const result = await sendPhoneVerification(phone)
         res.send({
             ok: true,
@@ -163,6 +169,7 @@ router.post(
     validate(phoneVerifyCodeSchema),
     asyncHandler(async (req, res) => {
         const phone = normalizePhoneDigits(req.body.phone)
+        await assertPhoneAvailable(phone, req.user._id)
         await checkPhoneVerification(phone, req.body.code)
 
         const phoneVerifiedAt = new Date()
@@ -186,10 +193,19 @@ router.post(
 )
 
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res, next) => {
-    const doesExist = await User.findOne({ email: req.body.email })
-    if (doesExist) throw createError.Conflict(`${req.body.email} is already registered`)
+    const phone = normalizePhoneDigits(req.body.phone)
+    await assertPhoneAvailable(phone)
 
-    const { email, password, phone, name } = req.body
+    const email = req.body.email
+        ? normalizeEmail(req.body.email)
+        : syntheticEmailForPhone(phone)
+
+    if (req.body.email) {
+        const doesExist = await User.findOne({ email })
+        if (doesExist) throw createError.Conflict(`${email} is already registered`)
+    }
+
+    const { password, name } = req.body
     const user = new User({
         email,
         password,
@@ -207,7 +223,8 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
 }))
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res, next) => {
-    const user = await User.findOne({ email: req.body.email })
+    const identifier = req.body.login || req.body.email
+    const user = await findUserByLoginIdentifier(identifier)
     if (!user) throw createError.NotFound('User Not Registered')
     const isMatch = await user.isValidPassword(req.body.password)
     if (!isMatch) throw createError.Unauthorized('Username/password not valid')
