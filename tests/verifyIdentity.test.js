@@ -22,7 +22,7 @@ describe('KAN-62 identity verification', () => {
         await clearDb()
     })
 
-    test('/me exposes incomplete verification; verifyIdentity flips status only on success', async () => {
+    test('/me exposes incomplete verification; the client cannot set it', async () => {
         const user = await registerAndLogin(app)
 
         const me = await request(app)
@@ -40,33 +40,15 @@ describe('KAN-62 identity verification', () => {
             .send({ success: false })
             .expect(400)
 
-        const verified = await request(app)
+        await request(app)
             .post('/auth/verifyIdentity')
             .set(authHeader(user.accessToken))
             .send({ success: true, source: 'settings' })
-            .expect(200)
-
-        expect(verified.body.isVerified).toBe(true)
-        expect(verified.body.verificationStatus).toBe('complete')
-        expect(verified.body.identityVerifiedAt).toBeTruthy()
+            .expect(400)
 
         const dbUser = await User.findById(user.id)
-        expect(dbUser.isVerified).toBe(true)
-        expect(dbUser.identityVerifiedAt).toBeTruthy()
-
-        const meDone = await request(app)
-            .get('/auth/me')
-            .set(authHeader(user.accessToken))
-            .expect(200)
-        expect(meDone.body.user.isVerified).toBe(true)
-        expect(meDone.body.user.verificationStatus).toBe('complete')
-
-        const getUser = await request(app)
-            .post('/feed/getUser')
-            .set(authHeader(user.accessToken))
-            .send({})
-            .expect(200)
-        expect(getUser.body.user.isVerified).toBe(true)
+        expect(dbUser.isVerified).toBe(false)
+        expect(dbUser.identityVerifiedAt).toBeFalsy()
     })
 
     test('survey cannot mass-assign isVerified', async () => {
