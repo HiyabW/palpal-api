@@ -20,6 +20,7 @@ const matchRoute = require('./routes/match')
 const chatRoute = require('./routes/chat')
 const listingRoute = require('./routes/listing')
 const moderationRoute = require('./routes/moderation')
+const locationRoute = require('./routes/locations')
 const { apiLimiter } = require('./helpers/rateLimit')
 
 const app = express()
@@ -98,6 +99,7 @@ app.get(['/api-docs', '/api-docs/'], (req, res) => {
 app.use(ensureMongo())
 
 app.use('/auth', authRoute)
+app.use('/locations', apiLimiter, verifyAccessToken, locationRoute)
 app.use('/feed', apiLimiter, verifyAccessToken, feedRoute)
 app.use('/match', apiLimiter, verifyAccessToken, matchRoute)
 app.use('/chat', apiLimiter, verifyAccessToken, chatRoute)

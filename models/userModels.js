@@ -93,6 +93,30 @@ const UserSchema = new Schema({
         type: Array,
         required: false
     },
+    neighborhoodId: {
+        type: String,
+        required: false,
+    },
+    neighborhood: {
+        type: String,
+        required: false,
+    },
+    metro: {
+        type: String,
+        enum: ['los-angeles', 'new-york'],
+        required: false,
+    },
+    location: {
+        type: {
+            type: String,
+            enum: ['Point'],
+            required: false,
+        },
+        coordinates: {
+            type: [Number],
+            required: false,
+        },
+    },
     gender: {
         type: String,
         required: false
@@ -158,6 +182,7 @@ const UserSchema = new Schema({
 }, { timestamps: true })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
+UserSchema.index({ location: '2dsphere' })
 
 function isBcryptHash(value) {
     return typeof value === 'string' && /^\$2[aby]\$/.test(value)

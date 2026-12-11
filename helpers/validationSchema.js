@@ -43,6 +43,7 @@ const surveySchema = Joi.object({
         .items(Joi.object({ min: Joi.number(), max: Joi.number() }))
         .optional(),
     city: Joi.array().items(Joi.string()).optional(),
+    neighborhoodId: Joi.string().trim().max(80).optional(),
     roomsMode: Joi.string().valid('vacancy', 'fill').allow(null).optional(),
     cleanlinessPreferences: Joi.string().optional(),
     guestPreferences: Joi.string().optional(),
