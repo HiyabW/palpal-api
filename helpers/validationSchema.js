@@ -1,10 +1,5 @@
 const Joi = require('@hapi/joi')
 
-const authSchema = Joi.object({
-    email: Joi.string().email().lowercase().required(),
-    password: Joi.string().min(4).required(),
-})
-
 const usernameField = Joi.string()
     .trim()
     .pattern(/^@?[a-zA-Z0-9_]{3,30}$/)
@@ -13,12 +8,21 @@ const usernameField = Joi.string()
             'Username must be 3-30 characters (letters, numbers, underscores)',
     })
 
-const registerSchema = authSchema.keys({
-    phone: Joi.string().allow('').optional(),
+const registerSchema = Joi.object({
+    password: Joi.string().min(4).required(),
+    phone: Joi.string().trim().min(7).required(),
     name: Joi.string().allow('').optional(),
+    // Optional for legacy clients / tests; new signup does not collect email.
+    email: Joi.string().email().lowercase().optional(),
 })
 
-const loginSchema = authSchema
+const loginSchema = Joi.object({
+    password: Joi.string().min(4).required(),
+    // Preferred: username or phone number (digits).
+    login: Joi.string().trim().min(1).optional(),
+    // Legacy email login still accepted for existing accounts/clients.
+    email: Joi.string().email().lowercase().optional(),
+}).or('login', 'email')
 
 const phoneSendCodeSchema = Joi.object({
     phone: Joi.string().trim().min(7).required(),
@@ -195,7 +199,6 @@ const socialHandleSchema = Joi.object({
 })
 
 module.exports = {
-    authSchema,
     registerSchema,
     loginSchema,
     phoneSendCodeSchema,
