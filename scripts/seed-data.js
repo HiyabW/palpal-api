@@ -58,8 +58,6 @@ function birthdayFromAge(age) {
     return date
 }
 
-const SEED_MOVE_IN_DATE = new Date(Date.UTC(2027, 2, 1))
-
 const {
     PROMPT_CATALOG,
     getRequiredSignupPrompt,
@@ -121,6 +119,20 @@ function hashString(value) {
 /** Some cards show a single photo; others show a full set of three. */
 function seedPhotoCount(email) {
     return hashString(`photos:${email}`) % 2 === 0 ? 1 : 3
+}
+
+/** Preferred move-in date somewhere in calendar year 2027 (UTC). */
+function seedMoveInDate(email) {
+    const hash = hashString(`movein:${email}`)
+    const month = hash % 12
+    const day = 1 + (hash % 28)
+    return new Date(Date.UTC(2027, month, day))
+}
+
+/** ± months flexibility around preferred move-in (0–6, skewed toward some flexibility). */
+function seedMoveInFlexibility(email) {
+    const options = [0, 1, 1, 2, 2, 2, 3, 3, 4, 6]
+    return options[hashString(`moveflex:${email}`) % options.length]
 }
 
 function buildSeedPrompts(email) {
@@ -595,7 +607,8 @@ const seedProfiles = buildSeedBaseProfiles().map((persona, index) => {
         budget: persona.budget,
         city: [CITY],
         leaseType: persona.leaseType,
-        expectedMoveOut: SEED_MOVE_IN_DATE,
+        expectedMoveOut: seedMoveInDate(email),
+        moveInFlexibilityMonths: seedMoveInFlexibility(email),
         cleanlinessPreferences: persona.cleanlinessPreferences,
         petPreferences: persona.petPreferences,
         smokerPreferences: persona.smokerPreferences,
@@ -803,6 +816,8 @@ module.exports = {
     buildSeedSocials,
     seedIsVerified,
     seedPhotoCount,
+    seedMoveInDate,
+    seedMoveInFlexibility,
     selectSeedEmailsForPinterest,
     pickSeedPinterestBoardUrl,
     upsertAllSeedUsers,

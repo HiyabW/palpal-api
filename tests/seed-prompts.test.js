@@ -7,6 +7,8 @@ const {
   buildSeedSocials,
   seedIsVerified,
   seedPhotoCount,
+  seedMoveInDate,
+  seedMoveInFlexibility,
   selectSeedEmailsForPinterest,
   pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
@@ -60,6 +62,25 @@ describe('seed prompts + verification', () => {
     expect(seedPhotoCount('seed.gina@padpal.dev')).toBe(
       seedPhotoCount('seed.gina@padpal.dev')
     )
+  })
+
+  test('move-in dates span 2027 with mixed flexibility', () => {
+    const months = new Set()
+    const flexValues = new Set()
+    for (const profile of seedProfiles) {
+      expect(profile.expectedMoveOut.getUTCFullYear()).toBe(2027)
+      months.add(profile.expectedMoveOut.getUTCMonth())
+      expect(profile.moveInFlexibilityMonths).toBeGreaterThanOrEqual(0)
+      expect(profile.moveInFlexibilityMonths).toBeLessThanOrEqual(6)
+      flexValues.add(profile.moveInFlexibilityMonths)
+      expect(seedMoveInDate(profile.email)).toEqual(profile.expectedMoveOut)
+      expect(seedMoveInFlexibility(profile.email)).toBe(
+        profile.moveInFlexibilityMonths
+      )
+    }
+    expect(months.size).toBeGreaterThanOrEqual(10)
+    expect(flexValues.has(0)).toBe(true)
+    expect(flexValues.size).toBeGreaterThan(1)
   })
 
   test('isVerified defaults randomly across seed users (boolean, mixed)', () => {
