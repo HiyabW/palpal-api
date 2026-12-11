@@ -123,7 +123,7 @@ const spec = {
                 tags: ['Auth'],
                 summary: 'Funny prompt catalog for signup and settings',
                 description:
-                    'Returns ~5 prepicked funny prompts. Exactly one is marked required for signup (`My biggest hear me out...`). Clients may only submit answers whose `prompt`/`id` appear in this catalog.',
+                    'Returns ~5 prepicked funny prompts. Signup and settings need any one answered catalog prompt (KAN-123). Clients may only submit answers whose `prompt`/`id` appear in this catalog.',
                 security: [],
                 responses: {
                     200: json({ $ref: '#/components/schemas/PromptCatalogResponse' }),

@@ -29,18 +29,14 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         await clearDb()
     })
 
-    test('GET /auth/prompt-catalog returns ~5 funny prompts including required signup', async () => {
+    test('GET /auth/prompt-catalog returns ~5 funny prompts (none hard-required)', async () => {
         const res = await request(app).get('/auth/prompt-catalog').expect(200)
 
         expect(Array.isArray(res.body.prompts)).toBe(true)
         expect(res.body.prompts.length).toBe(5)
         expect(res.body.prompts.length).toBe(PROMPT_CATALOG.length)
-
-        const required = res.body.prompts.filter((p) => p.required)
-        expect(required).toHaveLength(1)
-        expect(required[0].id).toBe(REQUIRED_SIGNUP_PROMPT_ID)
-        expect(required[0].prompt).toBe('My biggest hear me out...')
-        expect(required[0].emoji).toBe('🌶️')
+        expect(res.body.requiredPromptId).toBe(REQUIRED_SIGNUP_PROMPT_ID)
+        expect(res.body.prompts.every((p) => p.required === false)).toBe(true)
 
         for (const entry of res.body.prompts) {
             expect(entry).toEqual(
@@ -54,7 +50,7 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         }
     })
 
-    test('slim onboarding without required prompt does not mark onboarded', async () => {
+    test('slim onboarding without any prompt does not mark onboarded', async () => {
         const user = await registerAndLogin(app)
         const { prompts: _omit, ...slimWithoutPrompt } = slimSurvey
 
@@ -74,9 +70,9 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(me.body.user.isOnboarded).toBe(false)
     })
 
-    test('slim onboarding with required prompt marks onboarded and stores prompts', async () => {
+    test('slim onboarding with any catalog prompt marks onboarded', async () => {
         const user = await registerAndLogin(app)
-        const required = getRequiredSignupPrompt()
+        const optional = PROMPT_CATALOG.find((p) => p.id !== REQUIRED_SIGNUP_PROMPT_ID)
 
         const surveyRes = await request(app)
             .post('/auth/survey')
@@ -85,9 +81,10 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
                 ...slimSurvey,
                 prompts: [
                     {
-                        prompt: required.prompt,
-                        answer: 'peppa pig and i will not be explaining any further ✋.',
-                        emoji: required.emoji,
+                        id: optional.id,
+                        prompt: optional.prompt,
+                        answer: 'quiet mornings and shared playlists',
+                        emoji: optional.emoji,
                     },
                 ],
             })
@@ -103,9 +100,9 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(me.body.user.isOnboarded).toBe(true)
         expect(me.body.user.prompts).toEqual([
             expect.objectContaining({
-                prompt: required.prompt,
-                emoji: required.emoji,
-                answer: expect.stringMatching(/peppa pig/i),
+                id: optional.id,
+                prompt: optional.prompt,
+                answer: expect.stringMatching(/quiet mornings/i),
             }),
         ])
     })
@@ -175,8 +172,8 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
 
     test('user can save additional catalog answers after signup', async () => {
         const user = await registerAndLogin(app)
-        const required = getRequiredSignupPrompt()
-        const optional = PROMPT_CATALOG.find((p) => !p.required)
+        const first = PROMPT_CATALOG[0]
+        const second = PROMPT_CATALOG[1]
 
         await request(app)
             .post('/auth/survey')
@@ -185,7 +182,7 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
                 ...slimSurvey,
                 prompts: [
                     {
-                        prompt: required.prompt,
+                        prompt: first.prompt,
                         answer: 'cold pizza forever',
                     },
                 ],
@@ -198,13 +195,13 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
             .send({
                 prompts: [
                     {
-                        prompt: required.prompt,
+                        prompt: first.prompt,
                         answer: 'cold pizza forever',
                     },
                     {
-                        prompt: optional.prompt,
+                        prompt: second.prompt,
                         answer: 'quiet mornings and shared playlists',
-                        emoji: optional.emoji,
+                        emoji: second.emoji,
                     },
                 ],
             })
@@ -219,17 +216,17 @@ describe('KAN-66 prompt catalog + required signup prompt', () => {
         expect(profile.body.user.prompts).toHaveLength(2)
         expect(hasRequiredSignupPrompt(profile.body.user)).toBe(true)
         expect(profile.body.user.prompts.map((p) => p.prompt)).toEqual(
-            expect.arrayContaining([required.prompt, optional.prompt])
+            expect.arrayContaining([first.prompt, second.prompt])
         )
     })
 
     test('normalizePromptAnswers fills emoji from catalog', () => {
-        const required = getRequiredSignupPrompt()
+        const entry = getRequiredSignupPrompt()
         const normalized = normalizePromptAnswers([
-            { prompt: required.prompt, answer: 'hello' },
+            { prompt: entry.prompt, answer: 'hello' },
         ])
-        expect(normalized[0].emoji).toBe(required.emoji)
-        expect(normalized[0].id).toBe(required.id)
+        expect(normalized[0].emoji).toBe(entry.emoji)
+        expect(normalized[0].id).toBe(entry.id)
     })
 
     test('authenticated user can link Instagram via survey and read it from /me', async () => {
