@@ -2,6 +2,8 @@ const request = require('supertest')
 const { app } = require('../app')
 const User = require('../models/userModels')
 const {
+    instagramOEmbedUrl,
+    isInstagramMissingPayload,
     setInstagramProfileFetch,
     setSocialLookupFetch,
 } = require('../helpers/socialHandleLookup')
@@ -139,6 +141,51 @@ describe('KAN-144 identity-verified social handles', () => {
             .set(authHeader(user.accessToken))
             .expect(404)
         expect(res.body.error.message).toMatch(/could not find/i)
+    })
+
+    test('Instagram oEmbed URL never includes the app access token', () => {
+        process.env.INSTAGRAM_APP_ID = '1968899557408661'
+        process.env.INSTAGRAM_APP_SECRET = 'would-break-oembed'
+        const url = instagramOEmbedUrl('heyabw')
+        expect(url).toContain('instagram_oembed')
+        expect(url).toContain('heyabw')
+        expect(url).not.toContain('access_token')
+        expect(isInstagramMissingPayload({
+            error: { message: 'Invalid OAuth access token signature.', code: 190 },
+        })).toBe(false)
+        expect(isInstagramMissingPayload({
+            error: {
+                message: 'The requested resource does not exist',
+                error_subcode: 2207045,
+            },
+        })).toBe(true)
+    })
+
+    test('OAuth 400 from Graph falls back instead of claiming the handle is missing', async () => {
+        setSocialLookupFetch(async (url) => {
+            if (String(url).includes('instagram_oembed')) {
+                return {
+                    ok: false,
+                    status: 400,
+                    json: async () => ({
+                        error: {
+                            message: 'Invalid OAuth access token signature.',
+                            type: 'OAuthException',
+                            code: 190,
+                        },
+                    }),
+                }
+            }
+            return { ok: true, status: 200, json: async () => ({}) }
+        })
+        // scrape fallback is stubbed in beforeEach to succeed
+        const user = await verifiedUser()
+        const res = await request(app)
+            .get('/auth/social/instagram/handle/available')
+            .query({ handle: 'heyabw' })
+            .set(authHeader(user.accessToken))
+            .expect(200)
+        expect(res.body.available).toBe(true)
     })
 
     test('saving a handle links the profile URL for a verified user', async () => {

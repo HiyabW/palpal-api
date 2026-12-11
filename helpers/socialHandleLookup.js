@@ -26,21 +26,26 @@ function notFound(provider) {
 }
 
 function instagramOEmbedUrl(handle) {
+    // Do NOT attach INSTAGRAM_APP_ID|SECRET. App tokens turn public oEmbed into
+    // OAuth 400s on Vercel, which we previously misread as "handle not found".
     const profileUrl = `https://www.instagram.com/${encodeURIComponent(handle)}/`
     const params = new URLSearchParams({
         url: profileUrl,
         omitscript: 'true',
     })
-    const appId = String(process.env.INSTAGRAM_APP_ID || '').trim()
-    const appSecret = String(process.env.INSTAGRAM_APP_SECRET || '').trim()
-    if (appId && appSecret) {
-        params.set('access_token', `${appId}|${appSecret}`)
-    }
     return `https://graph.facebook.com/v19.0/instagram_oembed?${params.toString()}`
 }
 
+function isInstagramMissingPayload(body) {
+    if (!body || typeof body !== 'object') return false
+    const err = body.error || body
+    const message = String(err.message || err.error_user_msg || '')
+    const subcode = Number(err.error_subcode || 0)
+    if (subcode === 2207045) return true
+    return /does not exist|could not be embedded|permission to embed/i.test(message)
+}
+
 async function assertInstagramExists(handle) {
-    // Meta oEmbed works from cloud IPs; scraping web_profile_info is often blocked.
     let response
     try {
         response = await lookupFetch(instagramOEmbedUrl(handle), {
@@ -52,16 +57,17 @@ async function assertInstagramExists(handle) {
         )
     }
 
+    const body = await response.json().catch(() => null)
+
     if (response.ok) {
-        const body = await response.json().catch(() => null)
         if (body && typeof body === 'object' && !body.error) return
     }
 
-    if (response.status === 400 || response.status === 404) {
+    if (isInstagramMissingPayload(body) || response.status === 404) {
         throw notFound('instagram')
     }
 
-    // Fallback for transient Graph failures.
+    // Fallback for transient Graph failures (rate limits / outages).
     try {
         await fetchInstagramPublicProfile(handle)
         return
@@ -127,6 +133,8 @@ async function assertSocialProfileExists(provider, handle) {
 
 module.exports = {
     assertSocialProfileExists,
+    isInstagramMissingPayload,
+    instagramOEmbedUrl,
     setInstagramProfileFetch,
     setSocialLookupFetch,
 }
