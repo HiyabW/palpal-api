@@ -6,6 +6,7 @@ const {
     fetchInstagramPublicProfile,
     normalizeInstagramHandle,
 } = require('./instagramPublicProfile')
+const { assertSocialProfileExists } = require('./socialHandleLookup')
 
 const OAUTH_PROVIDERS = Object.freeze(['twitter'])
 const DISCONNECT_PROVIDERS = Object.freeze(['instagram', 'twitter', 'tiktok'])
@@ -392,13 +393,18 @@ async function isSocialHandleAvailable(userId, provider, rawHandle) {
         [`socialConnections.${key}.handle`]: handle,
         _id: { $ne: userId },
     }).select('_id')
-    return { available: !taken, handle, provider: key }
+    if (taken) {
+        return { available: false, reason: 'taken', handle, provider: key }
+    }
+    await assertSocialProfileExists(key, handle)
+    return { available: true, handle, provider: key }
 }
 
 async function setSocialHandle(userId, provider, rawHandle) {
     await requireIdentityVerified(userId)
     const key = assertProvider(provider)
     const handle = normalizeSocialHandle(key, rawHandle)
+    await assertSocialProfileExists(key, handle)
     await linkConnection(userId, key, {
         providerUserId: `handle:${key}:${handle}`,
         handle,
