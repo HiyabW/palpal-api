@@ -184,6 +184,10 @@ const reorderImagesSchema = Joi.object({
         'object.xor': 'Provide either imageIds or images, not both',
     })
 
+const instagramBioStartSchema = Joi.object({
+    handle: Joi.string().trim().min(1).max(40).required(),
+})
+
 module.exports = {
     authSchema,
     registerSchema,
@@ -209,4 +213,5 @@ module.exports = {
     reportSchema,
     blockSchema,
     unblockSchema,
+    instagramBioStartSchema,
 }

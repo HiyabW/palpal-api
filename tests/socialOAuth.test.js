@@ -14,7 +14,7 @@ const {
     stopTestDb,
 } = require('./helpers')
 
-describe('KAN-141 social OAuth', () => {
+describe('KAN-141 social OAuth (X)', () => {
     beforeAll(async () => {
         process.env.ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || 'test-access'
         process.env.REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || 'test-refresh'
@@ -22,8 +22,6 @@ describe('KAN-141 social OAuth', () => {
         process.env.SOCIAL_OAUTH_API_BASE = 'https://api.test'
         process.env.SOCIAL_OAUTH_RETURN_URL =
             'https://web.test/viewProfile?settings=1&panel=socials'
-        process.env.INSTAGRAM_APP_ID = 'ig-app'
-        process.env.INSTAGRAM_APP_SECRET = 'ig-secret'
         process.env.TWITTER_CLIENT_ID = 'x-client'
         process.env.TWITTER_CLIENT_SECRET = 'x-secret'
         await startTestDb()
@@ -37,18 +35,6 @@ describe('KAN-141 social OAuth', () => {
     beforeEach(async () => {
         await clearDb()
         setSocialFetch(null)
-    })
-
-    test('start returns an Instagram authorize URL bound to the user', async () => {
-        const user = await registerAndLogin(app)
-        const res = await request(app)
-            .get('/auth/social/instagram/start')
-            .set(authHeader(user.accessToken))
-            .expect(200)
-
-        expect(res.body.url).toContain('https://www.instagram.com/oauth/authorize')
-        expect(res.body.url).toContain('client_id=ig-app')
-        expect(res.body.url).toContain(encodeURIComponent('https://api.test/auth/social/instagram/callback'))
     })
 
     test('start returns a Twitter authorize URL with PKCE', async () => {
@@ -70,59 +56,6 @@ describe('KAN-141 social OAuth', () => {
             .set(authHeader(user.accessToken))
             .expect(400)
         expect(res.body.error.message).toMatch(/unsupported/i)
-    })
-
-    test('Instagram callback stores a verified connection and syncs legacy field', async () => {
-        const user = await registerAndLogin(app)
-        const state = signState({
-            userId: String(user.id),
-            provider: 'instagram',
-            exp: Date.now() + 60_000,
-        })
-
-        setSocialFetch(async (url, init) => {
-            const path = String(url)
-            if (path.includes('api.instagram.com/oauth/access_token')) {
-                expect(init.method).toBe('POST')
-                return {
-                    ok: true,
-                    json: async () => ({
-                        access_token: 'ig-token',
-                        user_id: 'ig-99',
-                    }),
-                }
-            }
-            if (path.includes('graph.instagram.com')) {
-                return {
-                    ok: true,
-                    json: async () => ({
-                        user_id: 'ig-99',
-                        username: 'padpal.ig',
-                    }),
-                }
-            }
-            throw new Error(`Unexpected fetch ${path}`)
-        })
-
-        const res = await request(app)
-            .get('/auth/social/instagram/callback')
-            .query({ code: 'ig-code', state })
-            .expect(302)
-
-        expect(res.headers.location).toContain('status=connected')
-        expect(res.headers.location).toContain('social=instagram')
-
-        const saved = await User.findById(user.id)
-        expect(saved.socialConnections.instagram.providerUserId).toBe('ig-99')
-        expect(saved.socialConnections.instagram.handle).toBe('padpal.ig')
-        expect(saved.instagram).toBe('https://instagram.com/padpal.ig')
-
-        const me = await request(app)
-            .get('/auth/me')
-            .set(authHeader(user.accessToken))
-            .expect(200)
-        expect(me.body.user.socialConnections.instagram.handle).toBe('padpal.ig')
-        expect(me.body.user.socialConnections.instagram.providerUserId).toBeUndefined()
     })
 
     test('Twitter callback stores connection using PKCE verifier from state', async () => {
@@ -160,54 +93,58 @@ describe('KAN-141 social OAuth', () => {
         expect(saved.twitter).toBe('https://x.com/padpal_x')
     })
 
-    test('refuses linking the same provider account to a second PadPal user', async () => {
+    test('refuses linking the same X account to a second PadPal user', async () => {
         const first = await registerAndLogin(app)
         const second = await registerAndLogin(app, { email: 'second@test.com' })
         await User.updateOne(
             { _id: first.id },
             {
                 $set: {
-                    'socialConnections.instagram': {
-                        providerUserId: 'ig-shared',
+                    'socialConnections.twitter': {
+                        providerUserId: 'x-shared',
                         handle: 'taken',
-                        profileUrl: 'https://instagram.com/taken',
+                        profileUrl: 'https://x.com/taken',
                         verifiedAt: new Date(),
+                        method: 'oauth',
                     },
-                    instagram: 'https://instagram.com/taken',
+                    twitter: 'https://x.com/taken',
                 },
             }
         )
 
         const state = signState({
             userId: String(second.id),
-            provider: 'instagram',
+            provider: 'twitter',
+            codeVerifier: 'verifier',
             exp: Date.now() + 60_000,
         })
         setSocialFetch(async (url) => {
             const path = String(url)
-            if (path.includes('api.instagram.com/oauth/access_token')) {
+            if (path.includes('/2/oauth2/token')) {
                 return {
                     ok: true,
-                    json: async () => ({ access_token: 't', user_id: 'ig-shared' }),
+                    json: async () => ({ access_token: 't' }),
                 }
             }
-            if (path.includes('graph.instagram.com')) {
+            if (path.includes('/2/users/me')) {
                 return {
                     ok: true,
-                    json: async () => ({ user_id: 'ig-shared', username: 'taken' }),
+                    json: async () => ({
+                        data: { id: 'x-shared', username: 'taken' },
+                    }),
                 }
             }
             throw new Error(`Unexpected fetch ${path}`)
         })
 
         const res = await request(app)
-            .get('/auth/social/instagram/callback')
+            .get('/auth/social/twitter/callback')
             .query({ code: 'c', state })
             .expect(302)
         expect(res.headers.location).toContain('status=conflict')
 
         const saved = await User.findById(second.id)
-        expect(saved.socialConnections?.instagram?.providerUserId).toBeFalsy()
+        expect(saved.socialConnections?.twitter?.providerUserId).toBeFalsy()
     })
 
     test('disconnect clears OAuth connection and legacy field', async () => {

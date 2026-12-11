@@ -2,9 +2,15 @@ const crypto = require('crypto')
 const createError = require('http-errors')
 const User = require('../models/userModels')
 const { invalidateFeedCache } = require('./redis')
+const {
+    fetchInstagramPublicProfile,
+    normalizeInstagramHandle,
+} = require('./instagramPublicProfile')
 
-const PROVIDERS = Object.freeze(['instagram', 'twitter'])
+const OAUTH_PROVIDERS = Object.freeze(['twitter'])
+const DISCONNECT_PROVIDERS = Object.freeze(['instagram', 'twitter'])
 const STATE_TTL_MS = 10 * 60 * 1000
+const BIO_TTL_MS = 30 * 60 * 1000
 const DEFAULT_API_BASE = 'https://padpal-api.vercel.app'
 const DEFAULT_RETURN_URL =
     'https://padpal-web.vercel.app/viewProfile?settings=1&panel=socials'
@@ -15,9 +21,22 @@ function setSocialFetch(next) {
     socialFetch = next || ((...args) => fetch(...args))
 }
 
+function assertOAuthProvider(provider) {
+    const key = String(provider || '').trim().toLowerCase()
+    if (key === 'instagram') {
+        throw createError.BadRequest(
+            'Instagram no longer supports consumer OAuth. Use bio-code verification instead.'
+        )
+    }
+    if (!OAUTH_PROVIDERS.includes(key)) {
+        throw createError.BadRequest('Unsupported social provider')
+    }
+    return key
+}
+
 function assertProvider(provider) {
     const key = String(provider || '').trim().toLowerCase()
-    if (!PROVIDERS.includes(key)) {
+    if (!DISCONNECT_PROVIDERS.includes(key)) {
         throw createError.BadRequest('Unsupported social provider')
     }
     return key
@@ -102,42 +121,24 @@ function requireEnv(name) {
 }
 
 function buildAuthorizeUrl(provider, { userId }) {
+    const key = assertOAuthProvider(provider)
     const exp = Date.now() + STATE_TTL_MS
-    if (provider === 'twitter') {
-        const clientId = requireEnv('TWITTER_CLIENT_ID')
-        const { verifier, challenge } = pkcePair()
-        const state = signState({
-            userId: String(userId),
-            provider,
-            codeVerifier: verifier,
-            exp,
-        })
-        const url = new URL('https://twitter.com/i/oauth2/authorize')
-        url.searchParams.set('response_type', 'code')
-        url.searchParams.set('client_id', clientId)
-        url.searchParams.set('redirect_uri', callbackUrl(provider))
-        url.searchParams.set('scope', 'users.read tweet.read offline.access')
-        url.searchParams.set('state', state)
-        url.searchParams.set('code_challenge', challenge)
-        url.searchParams.set('code_challenge_method', 'S256')
-        return { url: url.toString() }
-    }
-
-    const clientId = requireEnv('INSTAGRAM_APP_ID')
+    const clientId = requireEnv('TWITTER_CLIENT_ID')
+    const { verifier, challenge } = pkcePair()
     const state = signState({
         userId: String(userId),
-        provider,
+        provider: key,
+        codeVerifier: verifier,
         exp,
     })
-    const url = new URL('https://www.instagram.com/oauth/authorize')
-    url.searchParams.set('client_id', clientId)
-    url.searchParams.set('redirect_uri', callbackUrl(provider))
+    const url = new URL('https://twitter.com/i/oauth2/authorize')
     url.searchParams.set('response_type', 'code')
-    url.searchParams.set(
-        'scope',
-        'instagram_business_basic'
-    )
+    url.searchParams.set('client_id', clientId)
+    url.searchParams.set('redirect_uri', callbackUrl(key))
+    url.searchParams.set('scope', 'users.read tweet.read offline.access')
     url.searchParams.set('state', state)
+    url.searchParams.set('code_challenge', challenge)
+    url.searchParams.set('code_challenge_method', 'S256')
     return { url: url.toString() }
 }
 
@@ -184,50 +185,20 @@ async function exchangeTwitterCode({ code, codeVerifier }) {
         providerUserId: String(id),
         handle: String(username).replace(/^@/, ''),
         profileUrl: `https://x.com/${String(username).replace(/^@/, '')}`,
+        method: 'oauth',
     }
 }
 
-async function exchangeInstagramCode({ code }) {
-    const clientId = requireEnv('INSTAGRAM_APP_ID')
-    const clientSecret = requireEnv('INSTAGRAM_APP_SECRET')
-    const response = await socialFetch('https://api.instagram.com/oauth/access_token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            grant_type: 'authorization_code',
-            redirect_uri: callbackUrl('instagram'),
-            code,
-        }),
-    })
-    const body = await readJson(response)
-    const shortToken = body.access_token
-    const userId = body.user_id || body?.data?.[0]?.user_id
-    if (!response.ok || !shortToken || !userId) {
-        const error = new Error(
-            body?.error_message || body?.error?.message || 'Instagram token exchange failed'
-        )
-        error.status = 502
-        throw error
-    }
-
-    const me = await socialFetch(
-        `https://graph.instagram.com/v21.0/me?fields=user_id,username&access_token=${encodeURIComponent(shortToken)}`
-    )
-    const profile = await readJson(me)
-    const providerUserId = String(profile.user_id || profile.id || userId)
-    const username = profile.username
-    if (!me.ok || !providerUserId || !username) {
-        const error = new Error(profile?.error?.message || 'Could not load Instagram profile')
-        error.status = 502
-        throw error
-    }
-    return {
-        providerUserId,
-        handle: String(username).replace(/^@/, ''),
-        profileUrl: `https://instagram.com/${String(username).replace(/^@/, '')}`,
-    }
+function publicFeedSnapshot(items) {
+    if (!Array.isArray(items) || !items.length) return []
+    return items
+        .filter((item) => item && item.permalink)
+        .slice(0, 6)
+        .map((item) => ({
+            id: String(item.id || ''),
+            permalink: String(item.permalink),
+            thumbnailUrl: String(item.thumbnailUrl || ''),
+        }))
 }
 
 function publicConnection(connection) {
@@ -237,6 +208,11 @@ function publicConnection(connection) {
         profileUrl: connection.profileUrl || '',
         verifiedAt: connection.verifiedAt
             ? new Date(connection.verifiedAt).toISOString()
+            : null,
+        method: connection.method || null,
+        feedSnapshot: publicFeedSnapshot(connection.feedSnapshot),
+        snapshotAt: connection.snapshotAt
+            ? new Date(connection.snapshotAt).toISOString()
             : null,
     }
 }
@@ -275,18 +251,25 @@ async function linkConnection(userId, provider, profile) {
         handle: profile.handle,
         profileUrl: profile.profileUrl,
         verifiedAt,
+        method: profile.method || 'oauth',
+    }
+    if (Array.isArray(profile.feedSnapshot)) {
+        connection.feedSnapshot = publicFeedSnapshot(profile.feedSnapshot)
+        connection.snapshotAt = verifiedAt
     }
 
-    await User.updateOne(
-        { _id: userId },
-        {
-            $set: {
-                [path]: connection,
-                [provider]: profile.profileUrl,
-                lastActiveAt: verifiedAt,
-            },
-        }
-    )
+    const update = {
+        $set: {
+            [path]: connection,
+            [provider]: profile.profileUrl,
+            lastActiveAt: verifiedAt,
+        },
+    }
+    if (provider === 'instagram') {
+        update.$unset = { instagramBioChallenge: 1 }
+    }
+
+    await User.updateOne({ _id: userId }, update)
     await invalidateFeedCache(String(userId))
     return connection
 }
@@ -300,6 +283,10 @@ async function disconnectProvider(userId, provider) {
     user.socialConnections[key] = undefined
     user.markModified('socialConnections')
     user[key] = ''
+    if (key === 'instagram') {
+        user.instagramBioChallenge = undefined
+        user.markModified('instagramBioChallenge')
+    }
     user.lastActiveAt = new Date()
     await user.save()
     await invalidateFeedCache(String(userId))
@@ -307,7 +294,7 @@ async function disconnectProvider(userId, provider) {
 }
 
 async function completeOAuthCallback({ provider, code, state, error, errorDescription }) {
-    const key = assertProvider(provider)
+    const key = assertOAuthProvider(provider)
     if (error) {
         return redirectWithStatus(
             key,
@@ -330,13 +317,10 @@ async function completeOAuthCallback({ provider, code, state, error, errorDescri
     }
 
     try {
-        const profile =
-            key === 'twitter'
-                ? await exchangeTwitterCode({
-                      code,
-                      codeVerifier: payload.codeVerifier,
-                  })
-                : await exchangeInstagramCode({ code })
+        const profile = await exchangeTwitterCode({
+            code,
+            codeVerifier: payload.codeVerifier,
+        })
         await linkConnection(payload.userId, key, profile)
         return redirectWithStatus(key, 'connected')
     } catch (err) {
@@ -346,8 +330,91 @@ async function completeOAuthCallback({ provider, code, state, error, errorDescri
     }
 }
 
+function makeBioCode() {
+    return `pp-${crypto.randomBytes(4).toString('hex').slice(0, 6)}`
+}
+
+async function startInstagramBioChallenge(userId, rawHandle) {
+    const handle = normalizeInstagramHandle(rawHandle)
+    const code = makeBioCode()
+    const expiresAt = new Date(Date.now() + BIO_TTL_MS)
+    await User.updateOne(
+        { _id: userId },
+        {
+            $set: {
+                instagramBioChallenge: {
+                    handle,
+                    code,
+                    expiresAt,
+                },
+                lastActiveAt: new Date(),
+            },
+        }
+    )
+    return { handle, code, expiresAt: expiresAt.toISOString() }
+}
+
+async function verifyInstagramBioChallenge(userId) {
+    const user = await User.findById(userId)
+    if (!user) throw createError.NotFound('User not found')
+    const challenge = user.instagramBioChallenge
+    if (!challenge?.handle || !challenge?.code || !challenge?.expiresAt) {
+        throw createError.BadRequest('Start Instagram verification first')
+    }
+    if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+        throw createError.BadRequest('Verification code expired. Start again.')
+    }
+
+    const profile = await fetchInstagramPublicProfile(challenge.handle)
+    if (profile.isPrivate) {
+        throw createError.BadRequest('Instagram profile must be public to verify')
+    }
+    const bio = String(profile.biography || '')
+    if (!bio.toLowerCase().includes(String(challenge.code).toLowerCase())) {
+        throw createError.BadRequest(
+            'Could not find your PadPal code in the Instagram bio yet. Add it, save, then try again.'
+        )
+    }
+
+    await linkConnection(userId, 'instagram', {
+        providerUserId: String(profile.providerUserId),
+        handle: profile.handle,
+        profileUrl: `https://instagram.com/${profile.handle}`,
+        method: 'bio_code',
+        feedSnapshot: profile.media || [],
+    })
+
+    const refreshed = await User.findById(userId)
+    return refreshed
+}
+
+async function refreshInstagramFeedSnapshot(userId) {
+    const user = await User.findById(userId)
+    if (!user) throw createError.NotFound('User not found')
+    const connection = user.socialConnections?.instagram
+    if (!connection?.handle || !connection?.providerUserId) {
+        throw createError.BadRequest('Connect Instagram before refreshing the feed snapshot')
+    }
+
+    const profile = await fetchInstagramPublicProfile(connection.handle)
+    if (profile.isPrivate) {
+        throw createError.BadRequest('Instagram profile must be public to refresh the snapshot')
+    }
+
+    const snapshotAt = new Date()
+    connection.feedSnapshot = publicFeedSnapshot(profile.media || [])
+    connection.snapshotAt = snapshotAt
+    user.markModified('socialConnections')
+    user.lastActiveAt = snapshotAt
+    await user.save()
+    await invalidateFeedCache(String(userId))
+    return user
+}
+
 module.exports = {
-    PROVIDERS,
+    OAUTH_PROVIDERS,
+    PROVIDERS: DISCONNECT_PROVIDERS,
+    assertOAuthProvider,
     assertProvider,
     buildAuthorizeUrl,
     callbackUrl,
@@ -356,7 +423,10 @@ module.exports = {
     frontendReturnUrl,
     linkConnection,
     publicSocialConnections,
+    refreshInstagramFeedSnapshot,
     setSocialFetch,
     signState,
+    startInstagramBioChallenge,
+    verifyInstagramBioChallenge,
     verifyState,
 }
