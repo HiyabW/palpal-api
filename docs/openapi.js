@@ -182,6 +182,7 @@ const spec = {
                     'When `images` is `[]`, every tracked profile image is deleted from Mongo and S3.',
                     'When `images` is a non-empty array, it is the exact desired set (array order becomes `order`); URLs must already be uploaded via `/images/upload` (preferred) or `/images/presignUpload` and owned by the caller.',
                     'Incremental `/images/addImages` and `/images/deleteImage` remain available.',
+                    '`pinterestBoardUrl` saves a public Pinterest board: the API stores the board link and up to 10 latest pins. An empty string or null removes it.',
                 ].join(' '),
                 security: bearerOrCookie,
                 requestBody: {
@@ -1221,6 +1222,14 @@ const spec = {
                                     'Desired-set of public S3 profile image URLs. Omit to leave photos unchanged; empty array clears all tracked photos.',
                                 items: { type: 'string', format: 'uri' },
                             },
+                            pinterestBoardUrl: {
+                                type: 'string',
+                                nullable: true,
+                                maxLength: 500,
+                                description:
+                                    'Public Pinterest board link (pinterest.com or pin.it). Empty string or null removes the saved board. The server fetches and stores the latest 10 pins.',
+                                example: 'https://www.pinterest.com/you/mood-board/',
+                            },
                         },
                     },
                 ],
@@ -1284,6 +1293,30 @@ const spec = {
                     bio: { type: 'string' },
                     expectedMoveOut: { type: 'string', format: 'date-time' },
                     hobbies: { type: 'array', items: { type: 'string' } },
+                    pinterestBoard: {
+                        type: 'object',
+                        nullable: true,
+                        description: 'Optional public Pinterest board and its latest pins.',
+                        properties: {
+                            url: { type: 'string', format: 'uri' },
+                            name: { type: 'string' },
+                            owner: { type: 'string' },
+                            fetchedAt: { type: 'string', format: 'date-time' },
+                            pins: {
+                                type: 'array',
+                                maxItems: 10,
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        id: { type: 'string' },
+                                        imageUrl: { type: 'string', format: 'uri' },
+                                        link: { type: 'string', format: 'uri' },
+                                        description: { type: 'string' },
+                                    },
+                                },
+                            },
+                        },
+                    },
                     isOnboarded: { type: 'boolean' },
                 },
             },

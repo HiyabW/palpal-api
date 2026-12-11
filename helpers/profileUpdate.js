@@ -5,6 +5,7 @@ const { locationFieldsFor, LocationError } = require('./neighborhoods')
 const { invalidateFeedCache } = require('./redis')
 const { normalizePromptAnswers } = require('./promptCatalog')
 const { normalizePhoneDigits } = require('./phoneVerify')
+const { loadPinterestBoard } = require('./pinterestBoard')
 
 const PROFILE_FIELD_KEYS = [
     'phone',
@@ -93,6 +94,16 @@ async function applyProfileUpdate(userId, body) {
         }
     }
 
+    const unset = {}
+    if (Object.prototype.hasOwnProperty.call(body, 'pinterestBoardUrl')) {
+        const raw = body.pinterestBoardUrl
+        if (raw == null || String(raw).trim() === '') {
+            unset.pinterestBoard = 1
+        } else {
+            allowedFields.pinterestBoard = await loadPinterestBoard(raw)
+        }
+    }
+
     const mergedProfile = {
         ...existingUser.toObject(),
         ...allowedFields,
@@ -107,9 +118,12 @@ async function applyProfileUpdate(userId, body) {
     const updateOptions =
         allowedFields.createdAt !== undefined ? { timestamps: false } : undefined
 
+    const update = { $set: allowedFields }
+    if (Object.keys(unset).length) update.$unset = unset
+
     const updated = await User.updateOne(
         { _id: userId },
-        { $set: allowedFields },
+        update,
         updateOptions
     )
 

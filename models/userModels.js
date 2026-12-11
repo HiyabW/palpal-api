@@ -157,6 +157,33 @@ const UserSchema = new Schema({
         type: String,
         required: false,
     },
+    // Latest public pins from an optional Pinterest board. The link is saved with the snapshot.
+    pinterestBoard: {
+        type: new Schema(
+            {
+                url: { type: String, required: true },
+                name: { type: String, required: false },
+                owner: { type: String, required: false },
+                pins: {
+                    type: [
+                        new Schema(
+                            {
+                                id: { type: String, required: true },
+                                imageUrl: { type: String, required: true },
+                                link: { type: String, required: true },
+                                description: { type: String, required: false },
+                            },
+                            { _id: false }
+                        ),
+                    ],
+                    default: undefined,
+                },
+                fetchedAt: { type: Date, required: false },
+            },
+            { _id: false }
+        ),
+        required: false,
+    },
     // Verified social ownership (KAN-141 / KAN-143). Legacy string fields remain for seed/display.
     socialConnections: {
         instagram: {
