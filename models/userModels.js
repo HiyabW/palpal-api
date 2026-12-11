@@ -157,20 +157,39 @@ const UserSchema = new Schema({
         type: String,
         required: false,
     },
-    // OAuth-verified social ownership (KAN-141). Legacy string fields above remain for seed/display.
+    // Verified social ownership (KAN-141 / KAN-143). Legacy string fields remain for seed/display.
     socialConnections: {
         instagram: {
             providerUserId: { type: String, required: false },
             handle: { type: String, required: false },
             profileUrl: { type: String, required: false },
             verifiedAt: { type: Date, required: false },
+            method: { type: String, required: false },
+            feedSnapshot: {
+                type: [
+                    {
+                        id: { type: String, required: false },
+                        permalink: { type: String, required: true },
+                        thumbnailUrl: { type: String, required: false },
+                    },
+                ],
+                required: false,
+                default: undefined,
+            },
+            snapshotAt: { type: Date, required: false },
         },
         twitter: {
             providerUserId: { type: String, required: false },
             handle: { type: String, required: false },
             profileUrl: { type: String, required: false },
             verifiedAt: { type: Date, required: false },
+            method: { type: String, required: false },
         },
+    },
+    instagramBioChallenge: {
+        type: Object,
+        required: false,
+        default: undefined,
     },
     prompts: {
         type: [

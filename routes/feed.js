@@ -10,6 +10,7 @@ const {
     getBlockedUserObjectIds,
 } = require('../helpers/moderation')
 const { listProfileImages } = require('../helpers/syncProfileImages')
+const { publicSocialConnections } = require('../helpers/socialOAuth')
 
 router.post('/getUser', asyncHandler(async (req, res, next) => {
     const lookupId = req.body.id || req.user._id
@@ -24,8 +25,11 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     const user = await User.findOne({ _id: lookupId }).select('-password')
     if (!user) throw createError.NotFound('User not found')
     const images = await listProfileImages(user._id)
+    const payload = user.toObject()
+    delete payload.instagramBioChallenge
+    payload.socialConnections = publicSocialConnections(user)
 
-    res.send({ user, images })
+    res.send({ user: payload, images })
 }))
 
 router.post('/', asyncHandler(async (req, res, next) => {

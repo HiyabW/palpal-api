@@ -10,6 +10,7 @@ const {
     moveInScore,
     normalizeFlexibility,
 } = require('./moveIn')
+const { publicSocialConnections } = require('./socialOAuth')
 
 const EXCLUDED_USER_ID = new ObjectId('673eed0fd24e7b1c05d6616e')
 
@@ -436,8 +437,11 @@ function formatFeedResponse(candidates) {
     const images = {}
 
     for (const candidate of candidates) {
-        const { score, userImages, ...user } = candidate
-        compatibleUsers[user.email] = user
+        const { score, userImages, instagramBioChallenge, ...user } = candidate
+        compatibleUsers[user.email] = {
+            ...user,
+            socialConnections: publicSocialConnections(user),
+        }
         scoring.push([user.email, score])
         images[user.email] = (userImages || []).slice().sort((a, b) => {
             const orderA = Number.isFinite(a?.order) ? a.order : Number.MAX_SAFE_INTEGER

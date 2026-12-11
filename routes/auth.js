@@ -14,6 +14,7 @@ const {
     deleteAccountSchema,
     changeEmailSchema,
     confirmEmailChangeSchema,
+    instagramBioStartSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
@@ -41,11 +42,15 @@ const asyncHandler = require('../helpers/asyncHandler')
 const { verifyStripeSignature } = require('../helpers/stripeIdentity')
 const { applyIdentityEvent, startIdentitySession } = require('../helpers/identitySession')
 const {
+    assertOAuthProvider,
     assertProvider,
     buildAuthorizeUrl,
     completeOAuthCallback,
     disconnectProvider,
     publicSocialConnections,
+    refreshInstagramFeedSnapshot,
+    startInstagramBioChallenge,
+    verifyInstagramBioChallenge,
 } = require('../helpers/socialOAuth')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -473,7 +478,7 @@ router.get(
     verifyAccessToken,
     authLimiter,
     asyncHandler(async (req, res) => {
-        const provider = assertProvider(req.params.provider)
+        const provider = assertOAuthProvider(req.params.provider)
         const { url } = buildAuthorizeUrl(provider, { userId: req.user._id })
         res.send({ url, provider })
     })
@@ -482,7 +487,7 @@ router.get(
 router.get(
     '/social/:provider/callback',
     asyncHandler(async (req, res) => {
-        const provider = assertProvider(req.params.provider)
+        const provider = assertOAuthProvider(req.params.provider)
         const location = await completeOAuthCallback({
             provider,
             code: req.query.code,
@@ -491,6 +496,55 @@ router.get(
             errorDescription: req.query.error_description,
         })
         res.redirect(302, location)
+    })
+)
+
+router.post(
+    '/social/instagram/bio/start',
+    verifyAccessToken,
+    authLimiter,
+    validate(instagramBioStartSchema),
+    asyncHandler(async (req, res) => {
+        const result = await startInstagramBioChallenge(req.user._id, req.body.handle)
+        res.send({ ok: true, ...result })
+    })
+)
+
+router.post(
+    '/social/instagram/bio/verify',
+    verifyAccessToken,
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const user = await verifyInstagramBioChallenge(req.user._id)
+        res.send({
+            ok: true,
+            user: {
+                id: user._id,
+                instagram: user.instagram || '',
+                twitter: user.twitter || '',
+                tiktok: user.tiktok || '',
+                socialConnections: publicSocialConnections(user),
+            },
+        })
+    })
+)
+
+router.post(
+    '/social/instagram/bio/refresh-snapshot',
+    verifyAccessToken,
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const user = await refreshInstagramFeedSnapshot(req.user._id)
+        res.send({
+            ok: true,
+            user: {
+                id: user._id,
+                instagram: user.instagram || '',
+                twitter: user.twitter || '',
+                tiktok: user.tiktok || '',
+                socialConnections: publicSocialConnections(user),
+            },
+        })
     })
 )
 
