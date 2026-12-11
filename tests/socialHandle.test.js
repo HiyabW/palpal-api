@@ -35,6 +35,22 @@ describe('KAN-144 identity-verified social handles', () => {
         }))
         setSocialLookupFetch(async (url) => {
             const href = String(url)
+            if (href.includes('instagram_oembed')) {
+                if (href.includes('missing') || href.includes('fake') || href.includes('bebf')) {
+                    return {
+                        ok: false,
+                        status: 400,
+                        json: async () => ({
+                            error: { message: 'The requested resource does not exist' },
+                        }),
+                    }
+                }
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ provider_name: 'Instagram', type: 'rich' }),
+                }
+            }
             if (href.includes('x.com/')) {
                 const handle = decodeURIComponent(href.split('x.com/')[1] || '').toLowerCase()
                 if (!handle || handle.includes('missing') || handle.includes('fake')) {
@@ -96,6 +112,30 @@ describe('KAN-144 identity-verified social handles', () => {
         const res = await request(app)
             .get('/auth/social/twitter/handle/available')
             .query({ handle: 'missing_x' })
+            .set(authHeader(user.accessToken))
+            .expect(404)
+        expect(res.body.error.message).toMatch(/could not find/i)
+    })
+
+    test('availability accepts a real Instagram handle via oEmbed', async () => {
+        const user = await verifiedUser()
+        const res = await request(app)
+            .get('/auth/social/instagram/handle/available')
+            .query({ handle: 'heyabw' })
+            .set(authHeader(user.accessToken))
+            .expect(200)
+        expect(res.body).toEqual({
+            available: true,
+            handle: 'heyabw',
+            provider: 'instagram',
+        })
+    })
+
+    test('availability rejects a nonexistent Instagram handle via oEmbed', async () => {
+        const user = await verifiedUser()
+        const res = await request(app)
+            .get('/auth/social/instagram/handle/available')
+            .query({ handle: 'bebfnowkfnekdnenwkcn' })
             .set(authHeader(user.accessToken))
             .expect(404)
         expect(res.body.error.message).toMatch(/could not find/i)

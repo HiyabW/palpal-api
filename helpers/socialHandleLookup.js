@@ -25,18 +25,52 @@ function notFound(provider) {
     return createError.NotFound(`Could not find that ${label} account. Check the handle and try again.`)
 }
 
+function instagramOEmbedUrl(handle) {
+    const profileUrl = `https://www.instagram.com/${encodeURIComponent(handle)}/`
+    const params = new URLSearchParams({
+        url: profileUrl,
+        omitscript: 'true',
+    })
+    const appId = String(process.env.INSTAGRAM_APP_ID || '').trim()
+    const appSecret = String(process.env.INSTAGRAM_APP_SECRET || '').trim()
+    if (appId && appSecret) {
+        params.set('access_token', `${appId}|${appSecret}`)
+    }
+    return `https://graph.facebook.com/v19.0/instagram_oembed?${params.toString()}`
+}
+
 async function assertInstagramExists(handle) {
+    // Meta oEmbed works from cloud IPs; scraping web_profile_info is often blocked.
+    let response
+    try {
+        response = await lookupFetch(instagramOEmbedUrl(handle), {
+            headers: browserHeaders(),
+        })
+    } catch (err) {
+        throw createError.BadGateway(
+            err.message || 'Could not verify that Instagram account right now.'
+        )
+    }
+
+    if (response.ok) {
+        const body = await response.json().catch(() => null)
+        if (body && typeof body === 'object' && !body.error) return
+    }
+
+    if (response.status === 400 || response.status === 404) {
+        throw notFound('instagram')
+    }
+
+    // Fallback for transient Graph failures.
     try {
         await fetchInstagramPublicProfile(handle)
         return
     } catch (err) {
         if (err.status === 404) throw notFound('instagram')
         if (err.status === 400) throw err
-        const error = createError(
-            err.status && err.status >= 400 && err.status < 600 ? err.status : 502,
+        throw createError.BadGateway(
             err.message || 'Could not verify that Instagram account right now.'
         )
-        throw error
     }
 }
 
