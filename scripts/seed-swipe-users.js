@@ -3,12 +3,15 @@ require('dotenv').config()
 const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const { buildFeedPipeline } = require('../helpers/feedScoring')
-const { locationFieldsFor, userPoint } = require('../helpers/neighborhoods')
+const { locationFieldsFor } = require('../helpers/neighborhoods')
 const { invalidateFeedCache } = require('../helpers/redis')
 const {
     SEED_PASSWORD,
     CITY,
     HEYAB_EMAIL,
+    HEYAB_SEED_NEIGHBORHOOD_ID,
+    HEYAB_SEED_MOVE_IN_DATE,
+    HEYAB_SEED_MOVE_IN_FLEX_MONTHS,
     upsertAllSeedUsers,
     clearHeyabOutgoingSwipes,
 } = require('./seed-data')
@@ -29,11 +32,15 @@ async function seedSwipeUsers() {
 
     const heyabUser = await User.findOne({ email: HEYAB_EMAIL })
     if (heyabUser) {
-        if (!userPoint(heyabUser)) {
-            heyabUser.set(locationFieldsFor('santa-monica'))
-            await heyabUser.save()
-            console.log(`Set ${HEYAB_EMAIL} neighborhood to Santa Monica so the distance feed can run.`)
-        }
+        heyabUser.set({
+            ...locationFieldsFor(HEYAB_SEED_NEIGHBORHOOD_ID),
+            expectedMoveOut: HEYAB_SEED_MOVE_IN_DATE,
+            moveInFlexibilityMonths: HEYAB_SEED_MOVE_IN_FLEX_MONTHS,
+        })
+        await heyabUser.save()
+        console.log(
+            `Anchored ${HEYAB_EMAIL} to ${HEYAB_SEED_NEIGHBORHOOD_ID}, move-in ${HEYAB_SEED_MOVE_IN_DATE.toISOString().slice(0, 10)} ±${HEYAB_SEED_MOVE_IN_FLEX_MONTHS}mo.`
+        )
         const removedSwipes = await clearHeyabOutgoingSwipes(heyabUser, seededUsers)
         console.log(
             `Cleared ${removedSwipes} outgoing swipe record(s) from ${HEYAB_EMAIL} to seed users (feed-ready).`

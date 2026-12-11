@@ -5,30 +5,36 @@ const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
 const { loadPinterestBoard } = require('../helpers/pinterestBoard')
 
+// ~80% within FEED_MAX_MILES of Santa Monica (heyab seed anchor); ~20% far/out-of-metro.
 const SEED_NEIGHBORHOOD_IDS = [
     'santa-monica',
+    'pasadena',
     'venice',
-    'culver-city',
     'westwood',
-    'manhattan-beach',
+    'culver-city',
+    'marina-del-rey',
     'west-hollywood',
     'brentwood',
-    'marina-del-rey',
+    'mar-vista',
+    'playa-vista',
+    'beverly-hills',
+    'westchester',
     'mid-wilshire',
-    'koreatown',
-    'pasadena',
-    'williamsburg',
-    'park-slope',
-    'astoria',
-    'echo-park',
+    'pacific-palisades',
+    'baldwin-hills',
     'silver-lake',
-    'midtown',
+    'williamsburg',
 ]
 
 const SEED_PASSWORD = 'SeedPass123!'
 const CITY = 'Los Angeles, California'
 const HEYAB_EMAIL = 'heyabw@gmail.com'
+const HEYAB_SEED_NEIGHBORHOOD_ID = 'santa-monica'
+/** Mid-2027 + ±6 months so varied seed move-ins across 2027 stay in feed range. */
+const HEYAB_SEED_MOVE_IN_DATE = new Date(Date.UTC(2027, 5, 15))
+const HEYAB_SEED_MOVE_IN_FLEX_MONTHS = 6
 const MESSAGES_PER_CHAT = 70
+const SEED_MOVE_IN_FLEX_OPTIONS = [0, 1, 2, 3, 4, 6]
 
 /** Public boards used when seeding ~80% of profiles with a Pinterest snapshot. */
 const SEED_PINTEREST_BOARD_URLS = [
@@ -57,8 +63,6 @@ function birthdayFromAge(age) {
     date.setDate(15)
     return date
 }
-
-const SEED_MOVE_IN_DATE = new Date(Date.UTC(2027, 2, 1))
 
 const {
     PROMPT_CATALOG,
@@ -116,6 +120,22 @@ function hashString(value) {
         hash = (hash * 31 + value.charCodeAt(i)) >>> 0
     }
     return hash
+}
+
+/**
+ * Deterministic move-in in 2027. ~80% land Jan–Aug; ~20% Sep–Dec so timelines vary
+ * while staying inside a mid-year ±6 month testing window.
+ */
+function seedMoveInDate(email) {
+    const hash = hashString(`movein:${email}`)
+    // Day 1 keeps Dec inside a mid-June ±6mo test window (window end is the 15th).
+    const month = hash % 10 < 8 ? hash % 8 : 8 + (hash % 4)
+    return new Date(Date.UTC(2027, month, 1))
+}
+
+function seedMoveInFlexibilityMonths(email) {
+    const hash = hashString(`moveflex:${email}`)
+    return SEED_MOVE_IN_FLEX_OPTIONS[hash % SEED_MOVE_IN_FLEX_OPTIONS.length]
 }
 
 /** Some cards show a single photo; others show a full set of three. */
@@ -595,7 +615,8 @@ const seedProfiles = buildSeedBaseProfiles().map((persona, index) => {
         budget: persona.budget,
         city: [CITY],
         leaseType: persona.leaseType,
-        expectedMoveOut: SEED_MOVE_IN_DATE,
+        expectedMoveOut: seedMoveInDate(email),
+        moveInFlexibilityMonths: seedMoveInFlexibilityMonths(email),
         cleanlinessPreferences: persona.cleanlinessPreferences,
         petPreferences: persona.petPreferences,
         smokerPreferences: persona.smokerPreferences,
@@ -795,6 +816,9 @@ module.exports = {
     SEED_PASSWORD,
     CITY,
     HEYAB_EMAIL,
+    HEYAB_SEED_NEIGHBORHOOD_ID,
+    HEYAB_SEED_MOVE_IN_DATE,
+    HEYAB_SEED_MOVE_IN_FLEX_MONTHS,
     REQUIRED_SIGNUP_PROMPT,
     SEED_USER_COUNT,
     SEED_PINTEREST_BOARD_URLS,
@@ -803,6 +827,8 @@ module.exports = {
     buildSeedSocials,
     seedIsVerified,
     seedPhotoCount,
+    seedMoveInDate,
+    seedMoveInFlexibilityMonths,
     selectSeedEmailsForPinterest,
     pickSeedPinterestBoardUrl,
     upsertAllSeedUsers,
