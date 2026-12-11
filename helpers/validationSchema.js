@@ -74,6 +74,7 @@ const surveySchema = Joi.object({
 
 const profilePatchSchema = surveySchema.keys({
     images: Joi.array().items(Joi.string()).optional(),
+    pinterestBoardUrl: Joi.string().trim().max(500).allow('', null).optional(),
 })
 
 const changePasswordSchema = Joi.object({

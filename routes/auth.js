@@ -260,10 +260,18 @@ router.patch('/profile', verifyAccessToken, validate(profilePatchSchema), asyncH
         imageDocs = await listProfileImages(req.user._id)
     }
 
+    const userPayload = user.toJSON()
+    if (
+        Object.prototype.hasOwnProperty.call(req.body, 'pinterestBoardUrl') &&
+        !userPayload.pinterestBoard
+    ) {
+        userPayload.pinterestBoard = null
+    }
+
     res.send({
         updated,
         isOnboarded,
-        user,
+        user: userPayload,
         images: imageDocs.map((doc) => ({
             image: doc.image,
             order: doc.order,
