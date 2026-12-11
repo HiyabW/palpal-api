@@ -44,6 +44,28 @@ describe('KAN-11 slim onboarding', () => {
         expect(me.body.user.username).toBe('cool_roommate')
         expect(me.body.user.isOnboarded).toBe(true)
         expect(me.body.user.phone).toBe(slimSurvey.phone)
+        expect(me.body.user.genderPreferences).toEqual(['Men'])
+        expect(me.body.user.city).toEqual(['Los Angeles'])
+        expect(me.body.user.agePreferences[0]).toMatchObject({ min: 21, max: 40 })
+    })
+
+    test('GET /auth/me returns neighborhood saved during survey', async () => {
+        const user = await registerAndLogin(app)
+
+        await request(app)
+            .post('/auth/survey')
+            .set(authHeader(user.accessToken))
+            .send({ ...slimSurvey, neighborhoodId: 'santa-monica' })
+            .expect(200)
+
+        const me = await request(app)
+            .get('/auth/me')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(me.body.user.neighborhoodId).toBe('santa-monica')
+        expect(me.body.user.neighborhood).toBe('Santa Monica')
+        expect(me.body.user.city).toEqual(['Los Angeles'])
     })
 
     test('username uniqueness is enforced', async () => {
