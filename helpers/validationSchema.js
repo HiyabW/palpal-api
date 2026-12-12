@@ -151,9 +151,6 @@ const saveListingSwipeSchema = Joi.object({
     listingId: objectIdString.required(),
     targetUserId: objectIdString.optional(),
     isAMatch: Joi.boolean().required(),
-}).custom((value, helpers) => {
-    // Tenant swipes need targetUserId (seeker). Seeker swipes omit it.
-    return value
 })
 
 const getListingMatchSchema = Joi.object({

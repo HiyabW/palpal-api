@@ -119,7 +119,7 @@ app.use(async (req, res, next) => {
     next(createError.NotFound('This route does not exist'))
 })
 
-app.use((err, req, res, next) => {
+app.use((err, req, res, _next) => {
     const status = err.status || 500
     if (process.env.NODE_ENV !== 'test') {
         console.error(JSON.stringify({
