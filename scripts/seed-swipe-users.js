@@ -3,7 +3,8 @@ require('dotenv').config()
 const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const { buildFeedPipeline } = require('../helpers/feedScoring')
-const { locationFieldsFor, userPoint } = require('../helpers/neighborhoods')
+const { listNeighborhoods, locationFieldsFor, userPoint } = require('../helpers/neighborhoods')
+const { fitSeedUsersToViewer } = require('./seed-feed-fit')
 const { closeRedis, invalidateFeedCache, isRedisConfigured } = require('../helpers/redis')
 const {
     SEED_PASSWORD,
@@ -66,9 +67,17 @@ async function seedSwipeUsers() {
             `${likers}/${seededUsers.length} seed users already swiped right on ${HEYAB_EMAIL} (swipe right back to match).`
         )
 
+        const fit = await fitSeedUsersToViewer(heyabUser, seededUsers, listNeighborhoods())
+        console.log(`Adjusted ${fit.adjusted} seed user(s) so they pass ${HEYAB_EMAIL}'s feed filters.`)
+        if (fit.hiddenByGender) {
+            console.log(`${fit.hiddenByGender} seed user(s) stay hidden by ${HEYAB_EMAIL}'s own gender preferences.`)
+        }
+
         await clearSeededFeedCaches(heyabUser, seededUsers)
 
-        const feedCount = await User.aggregate(buildFeedPipeline(heyabUser, new Date()))
+        const feedCount = await User.aggregate(
+            buildFeedPipeline(heyabUser, new Date(), [], { pageSize: seededUsers.length + 1000 })
+        )
         console.log(`${HEYAB_EMAIL} feed candidates: ${feedCount.length}`)
     } else {
         console.log(`\nSkipped swipe cleanup: ${HEYAB_EMAIL} not found in the database.`)
