@@ -74,6 +74,7 @@ const {
 } = require('../helpers/socialOAuth')
 const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
 const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
+const { markActive } = require('../helpers/activity')
 const { signupPrefill } = require('../helpers/signupPrefill')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
@@ -125,6 +126,7 @@ router.get('/realtimeToken', verifyAccessToken, asyncHandler(async (req, res) =>
 }))
 
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
+    await markActive(req.user._id)
     const user = await User.findById(req.user._id).select('-password')
     if (!user) throw createError.NotFound('User not found')
     res.send({
@@ -362,6 +364,7 @@ router.post('/refreshToken', asyncHandler(async (req, res) => {
         || (isNativeClient(req) ? req.body?.refreshToken : null)
     if (!refreshToken) throw createError.Unauthorized('No refresh token')
     const userId = await verifyRefreshToken(refreshToken)
+    await markActive(userId)
 
     const accessToken = await signAccessToken(userId)
     const newRefreshToken = await signRefreshToken(userId)

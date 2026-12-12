@@ -1,21 +1,18 @@
 /**
- * @fileoverview Feed ranking: the Mongo aggregation pipeline that filters and scores candidates
- * (`buildFeedPipeline` / `buildScoreExpression`), its JS twin `computeScore` used for listings,
- * and response formatting. Keep the pipeline and `computeScore` weights in sync.
+ * @fileoverview Feed ranking: the Mongo aggregation pipeline that filters candidates (both ways)
+ * and ranks them by compatibility plus activity bonuses (`buildFeedPipeline`), `computeScore` for
+ * listings, and response formatting. Scoring rules live in `compatibility.js`.
  */
 
 const { ObjectId } = require('mongodb')
+const { FEED_MAX_METERS, userPoint } = require('./neighborhoods')
+const { moveInMatchFilter } = require('./moveIn')
 const {
-    FEED_MAX_METERS,
-    locationPoints,
-    locationScoreExpression,
-    userPoint,
-} = require('./neighborhoods')
-const {
-    moveInMatchFilter,
-    moveInScore,
-    normalizeFlexibility,
-} = require('./moveIn')
+    buildCompatibilityExpression,
+    computeCompatibility,
+    dealbreakerFilter,
+    mutualMatchStage,
+} = require('./compatibility')
 const { publicSocialConnections } = require('./socialOAuth')
 const { sortImagesByOrder } = require('./imageOrder')
 
@@ -117,266 +114,14 @@ function ageMatchFilter(currUser, today = new Date()) {
 }
 
 /**
- * Whether two arrays share any item.
- * @param arr1 - First array.
- * @param arr2 - Second array.
- * @returns True when they overlap.
- */
-function hasOverlap(arr1 = [], arr2 = []) {
-    return arr1.some((item) => arr2.includes(item))
-}
-
-/**
- * Scores a candidate for the viewer in JS, mirroring {@link buildScoreExpression}: age, budget,
- * move-in, lease type, lifestyle matches, shared hobbies and location.
+ * Compatibility of a candidate for the viewer, 0–100 (see `compatibility.js`). Used by listings;
+ * the feed computes the same score in Mongo.
  * @param currUser - Viewing user.
  * @param candidate - Candidate user.
- * @param today - Reference date.
  * @returns The compatibility score.
  */
-function computeScore(currUser, candidate, today = new Date()) {
-    let score = 0
-    const currUserBudgetMax = currUser.budget[0].max
-    const userBudgetMax = candidate.budget[0].max
-    const userAge = getAge(today, candidate.age)
-
-    if (userAge >= currUser.agePreferences[0].min && userAge <= currUser.agePreferences[0].max) {
-        score += 5
-    }
-    if (Math.abs(currUserBudgetMax - userBudgetMax) <= 200) {
-        score += 5
-    }
-    score += moveInScore(currUser, candidate.expectedMoveOut)
-    if (hasOverlap(currUser.leaseType, candidate.leaseType)) {
-        score += 5
-    }
-    if (currUser.cleanlinessPreferences === candidate.cleanlinessPreferences) {
-        score += 3
-    }
-    if (currUser.guestPreferences === candidate.guestPreferences) {
-        score += 3
-    }
-    if (currUser.petPreferences === candidate.petPreferences) {
-        score += 3
-    }
-    if (currUser.smokerPreferences === candidate.smokerPreferences) {
-        score += 3
-    }
-
-    const hobbies = currUser.hobbies || []
-    const candidateHobbies = candidate.hobbies || []
-    for (let i = 0; i < hobbies.length; ++i) {
-        for (let j = 0; j < candidateHobbies.length; ++j) {
-            if (candidateHobbies[j] === hobbies[i]) {
-                score += 1
-            }
-        }
-    }
-
-    score += locationPoints(currUser, candidate)
-
-    return score
-}
-
-/**
- * Mongo expression twin of `moveInScore` for the viewer's move-in window.
- * @param currUser - Viewing user.
- * @returns The expression, or 0 when the viewer has no move-in date.
- */
-function buildMoveInScoreExpression(currUser) {
-    const preferred = currUser.expectedMoveOut
-        ? new Date(currUser.expectedMoveOut)
-        : null
-    if (!preferred || !Number.isFinite(preferred.getTime())) {
-        return 0
-    }
-
-    const flex = normalizeFlexibility(currUser.moveInFlexibilityMonths)
-    const preferredYear = preferred.getUTCFullYear()
-    const preferredMonth = preferred.getUTCMonth() + 1
-    const preferredDay = preferred.getUTCDate()
-
-    const monthDeltaExpr = {
-        $abs: {
-            $add: [
-                {
-                    $multiply: [
-                        {
-                            $subtract: [
-                                { $year: '$expectedMoveOut' },
-                                preferredYear,
-                            ],
-                        },
-                        12,
-                    ],
-                },
-                {
-                    $subtract: [{ $month: '$expectedMoveOut' }, preferredMonth],
-                },
-            ],
-        },
-    }
-
-    if (flex === 0) {
-        return {
-            $cond: [
-                {
-                    $and: [
-                        { $eq: [{ $year: '$expectedMoveOut' }, preferredYear] },
-                        { $eq: [{ $month: '$expectedMoveOut' }, preferredMonth] },
-                        { $eq: [{ $dayOfMonth: '$expectedMoveOut' }, preferredDay] },
-                    ],
-                },
-                5,
-                0,
-            ],
-        }
-    }
-
-    return {
-        $cond: [
-            { $gt: [monthDeltaExpr, flex] },
-            0,
-            {
-                $cond: [
-                    { $eq: [monthDeltaExpr, 0] },
-                    5,
-                    {
-                        $max: [
-                            1,
-                            {
-                                $round: [
-                                    {
-                                        $divide: [
-                                            {
-                                                $multiply: [
-                                                    5,
-                                                    { $subtract: [flex, monthDeltaExpr] },
-                                                ],
-                                            },
-                                            flex,
-                                        ],
-                                    },
-                                ],
-                            },
-                        ],
-                    },
-                ],
-            },
-        ],
-    }
-}
-
-/**
- * Mongo expression that scores each candidate document for the viewer.
- * @param currUser - Viewing user.
- * @returns The `$add` score expression.
- */
-function buildScoreExpression(currUser) {
-    const currUserBudgetMax = currUser.budget[0].max
-    const ageMin = currUser.agePreferences[0].min
-    const ageMax = currUser.agePreferences[0].max
-    const currUserLeaseType = currUser.leaseType || []
-    const currUserHobbies = currUser.hobbies || []
-
-    return {
-        $add: [
-            {
-                $cond: [
-                    {
-                        $and: [
-                            { $gte: ['$userAge', ageMin] },
-                            { $lte: ['$userAge', ageMax] },
-                        ],
-                    },
-                    5,
-                    0,
-                ],
-            },
-            {
-                $let: {
-                    vars: { firstBudget: { $arrayElemAt: ['$budget', 0] } },
-                    in: {
-                        $cond: [
-                            {
-                                $lte: [
-                                    {
-                                        $abs: {
-                                            $subtract: [
-                                                currUserBudgetMax,
-                                                { $ifNull: ['$$firstBudget.max', 0] },
-                                            ],
-                                        },
-                                    },
-                                    200,
-                                ],
-                            },
-                            5,
-                            0,
-                        ],
-                    },
-                },
-            },
-            buildMoveInScoreExpression(currUser),
-            {
-                $cond: [
-                    {
-                        $gt: [
-                            { $size: { $setIntersection: [{ $ifNull: ['$leaseType', []] }, currUserLeaseType] } },
-                            0,
-                        ],
-                    },
-                    5,
-                    0,
-                ],
-            },
-            {
-                $cond: [
-                    { $eq: ['$cleanlinessPreferences', currUser.cleanlinessPreferences] },
-                    3,
-                    0,
-                ],
-            },
-            {
-                $cond: [
-                    { $eq: ['$guestPreferences', currUser.guestPreferences] },
-                    3,
-                    0,
-                ],
-            },
-            {
-                $cond: [
-                    { $eq: ['$petPreferences', currUser.petPreferences] },
-                    3,
-                    0,
-                ],
-            },
-            {
-                $cond: [
-                    { $eq: ['$smokerPreferences', currUser.smokerPreferences] },
-                    3,
-                    0,
-                ],
-            },
-            {
-                $sum: {
-                    $map: {
-                        input: currUserHobbies,
-                        as: 'currHobby',
-                        in: {
-                            $size: {
-                                $filter: {
-                                    input: { $ifNull: ['$hobbies', []] },
-                                    as: 'candidateHobby',
-                                    cond: { $eq: ['$$candidateHobby', '$$currHobby'] },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-        ],
-    }
+function computeScore(currUser, candidate) {
+    return computeCompatibility(currUser, candidate)
 }
 
 /**
@@ -411,29 +156,102 @@ const PRIVATE_FEED_FIELDS = Object.fromEntries(
 )
 
 /**
- * Builds the feed aggregation: nearby candidates passing the hard filters (gender, move-in,
- * age, verification, not blocked or already swiped), with images, ranked by score.
+ * Rank bonus for someone who already liked the viewer: a like back is an instant match.
+ */
+const LIKED_YOU_BOOST = 8
+
+/**
+ * Rank bonus for recent activity, so live people come before dormant ones.
+ */
+const ACTIVE_RECENT_BOOST = 5
+const ACTIVE_RECENT_DAYS = 3
+const ACTIVE_WEEKS_BOOST = 2.5
+const ACTIVE_WEEKS_DAYS = 14
+
+/**
+ * Rank bonus for new members, so fresh profiles get seen before they have any signal.
+ */
+const NEW_MEMBER_BOOST = 3
+const NEW_MEMBER_DAYS = 14
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The moment a number of days before a date.
+ * @param date - Reference date.
+ * @param days - Days back.
+ * @returns The earlier date.
+ */
+function daysBefore(date, days) {
+    return new Date(date.getTime() - days * DAY_MS)
+}
+
+/**
+ * Gender filter for the viewer's own preferences; no preferences means everyone.
+ * @param currUser - Viewing user.
+ * @returns A Mongo filter on `gender`.
+ */
+function genderMatchFilter(currUser) {
+    const genders = mapGenderPreferences(currUser.genderPreferences || [])
+    return genders.length > 0 ? { gender: { $in: genders } } : {}
+}
+
+/**
+ * Mongo expression for the rank bonuses on top of compatibility: liked you, activity, new member.
+ * @param today - Reference date.
+ * @param likedMeIds - Ids of people who already liked the viewer.
+ * @returns The bonus expression.
+ */
+function buildRankBoostExpression(today, likedMeIds) {
+    const joined = { $ifNull: ['$joinedAt', '$createdAt'] }
+    return {
+        $add: [
+            { $cond: [{ $in: ['$_id', likedMeIds] }, LIKED_YOU_BOOST, 0] },
+            {
+                $switch: {
+                    branches: [
+                        { case: { $gte: ['$lastActiveAt', daysBefore(today, ACTIVE_RECENT_DAYS)] }, then: ACTIVE_RECENT_BOOST },
+                        { case: { $gte: ['$lastActiveAt', daysBefore(today, ACTIVE_WEEKS_DAYS)] }, then: ACTIVE_WEEKS_BOOST },
+                    ],
+                    default: 0,
+                },
+            },
+            { $cond: [{ $gte: [joined, daysBefore(today, NEW_MEMBER_DAYS)] }, NEW_MEMBER_BOOST, 0] },
+        ],
+    }
+}
+
+/**
+ * Builds the feed aggregation (KAN-190): nearby candidates who pass the viewer's filters, accept
+ * the viewer back (gender, age, move-in), clear the dealbreakers and are not blocked or swiped,
+ * ranked by compatibility plus small activity bonuses with a stable tiebreak.
  * @param currUser - Viewing user.
  * @param today - Reference date.
  * @param extraExcludedIds - More user ids to exclude (e.g. blocked users).
+ * @param options - Extra ranking signals.
+ * @param options.likedMeIds - Ids of people who already liked the viewer.
  * @returns The aggregation pipeline.
  */
-function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
-    const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
+function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], { likedMeIds = [] } = {}) {
     const currUserId = currUser._id
     const point = userPoint(currUser)
+    if (!point) return [{ $match: { _id: null } }]
+
+    const viewerAge = currUser.age ? getAge(today, currUser.age) : null
     const candidateQuery = {
-        gender: { $in: genderPreferences },
         _id: {
             $nin: [EXCLUDED_USER_ID, currUserId, ...extraExcludedIds],
         },
         email: { $ne: currUser.email },
+        ...genderMatchFilter(currUser),
         ...moveInMatchFilter(currUser, today),
         ...ageMatchFilter(currUser, today),
         ...verifiedMatchFilter(currUser),
+        ...dealbreakerFilter(currUser),
     }
-    const firstStage = point
-        ? {
+
+    return [
+        {
             $geoNear: {
                 near: { type: 'Point', coordinates: [point.lng, point.lat] },
                 distanceField: 'distanceMeters',
@@ -441,11 +259,8 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
                 spherical: true,
                 query: candidateQuery,
             },
-        }
-        : { $match: { _id: null } }
-
-    return [
-        firstStage,
+        },
+        mutualMatchStage(currUser, Number.isFinite(viewerAge) ? viewerAge : null),
         {
             $lookup: {
                 from: 'matches',
@@ -467,6 +282,9 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
             },
         },
         { $match: { existingMatch: { $size: 0 } } },
+        { $addFields: { compatibility: buildCompatibilityExpression(currUser) } },
+        { $addFields: { score: { $add: ['$compatibility', buildRankBoostExpression(today, likedMeIds)] } } },
+        { $sort: { score: -1, lastActiveAt: -1, _id: 1 } },
         {
             $lookup: {
                 from: 'images',
@@ -479,51 +297,10 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
             },
         },
         {
-            $addFields: {
-                userAge: {
-                    $let: {
-                        vars: {
-                            yearDiff: { $subtract: [{ $year: today }, { $year: '$age' }] },
-                            monthDiff: { $subtract: [{ $month: today }, { $month: '$age' }] },
-                            dayDiff: { $subtract: [{ $dayOfMonth: today }, { $dayOfMonth: '$age' }] },
-                        },
-                        in: {
-                            $cond: {
-                                if: {
-                                    $or: [
-                                        { $lt: ['$$monthDiff', 0] },
-                                        {
-                                            $and: [
-                                                { $eq: ['$$monthDiff', 0] },
-                                                { $lt: ['$$dayDiff', 0] },
-                                            ],
-                                        },
-                                    ],
-                                },
-                                then: { $subtract: ['$$yearDiff', 1] },
-                                else: '$$yearDiff',
-                            },
-                        },
-                    },
-                },
-            },
-        },
-        {
-            $addFields: {
-                score: {
-                    $add: [
-                        buildScoreExpression(currUser),
-                        locationScoreExpression(currUser.neighborhoodId),
-                    ],
-                },
-            },
-        },
-        { $sort: { score: -1 } },
-        {
             $project: {
                 existingMatch: 0,
-                userAge: 0,
                 distanceMeters: 0,
+                compatibility: 0,
                 ...PRIVATE_FEED_FIELDS,
             },
         },

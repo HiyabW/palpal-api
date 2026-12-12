@@ -464,7 +464,8 @@ const spec = {
                 tags: ['Feed'],
                 summary: 'Ranked roommate feed',
                 description: [
-                    'Returns candidates within 10.5 miles who match the current user\'s gender preferences, have a future expected move-out, and have not already been swiped on. Same neighborhood scores 5, up to 8 miles scores 3, and up to 10.5 miles scores 1.',
+                    'Returns candidates within 10.5 miles who match the current user\'s preferences and whose own gender, age and move-in preferences accept the current user back. Smoking or pet Yes/No clashes and far-apart budgets are excluded. Candidates already swiped or blocked are excluded.',
+                    'Score is compatibility from 0 to 100 (budget, move-in, location, cleanliness, guests, hobbies, smoking, pets, lease), plus small bonuses for people who already liked you, recent activity and new members. Ties break by most recently active.',
                     'Results are cached in Redis and ordered by compatibility score.',
                     'Request body is ignored.',
                 ].join(' '),

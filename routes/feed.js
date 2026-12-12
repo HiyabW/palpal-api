@@ -13,6 +13,7 @@ const {
     areUsersBlocked,
     getBlockedUserObjectIds,
 } = require('../helpers/moderation')
+const { getLikedMeIds } = require('../helpers/feedSignals')
 const { listProfileImages } = require('../helpers/syncProfileImages')
 const { publicSocialConnections } = require('../helpers/socialOAuth')
 
@@ -48,9 +49,12 @@ router.post('/', asyncHandler(async (req, res) => {
     console.log(`[redis] feed cache MISS userId=${userId}`)
 
     const currUser = await User.findOne({ _id: req.user._id })
-    const blockedIds = await getBlockedUserObjectIds(req.user._id)
+    const [blockedIds, likedMeIds] = await Promise.all([
+        getBlockedUserObjectIds(req.user._id),
+        getLikedMeIds(req.user._id),
+    ])
     const today = new Date()
-    const pipeline = buildFeedPipeline(currUser, today, blockedIds)
+    const pipeline = buildFeedPipeline(currUser, today, blockedIds, { likedMeIds })
     const candidates = await User.aggregate(pipeline)
     const payload = formatFeedResponse(candidates)
 
