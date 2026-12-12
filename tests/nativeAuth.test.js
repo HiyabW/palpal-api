@@ -32,6 +32,15 @@ describe('native bearer auth', () => {
         expect(res.body.accessToken).toBeUndefined()
     })
 
+    it('rejects an invalid refresh token with 401', async () => {
+        const res = await request(app)
+            .post('/auth/refreshToken')
+            .set('X-PadPal-Client', 'native')
+            .send({ refreshToken: 'not-a-token' })
+        expect(res.status).toBe(401)
+        expect(res.body.accessToken).toBeUndefined()
+    })
+
     it('authenticates a bearer access token', async () => {
         const accessToken = await signAccessToken(userId)
         const authed = await request(app)

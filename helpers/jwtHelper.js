@@ -109,7 +109,7 @@ function verifyAccessTokenString(token) {
 function verifyRefreshToken(refreshToken) {
     return new Promise((resolve, reject) => {
         JWT.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET, (err, payload) => {
-            if (err) return reject(createError.Unauthorized)
+            if (err) return reject(createError.Unauthorized())
             resolve(payload.aud)
         })
     })
