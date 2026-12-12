@@ -40,6 +40,8 @@ const UserSchema = new Schema({
                 provider: { type: String, enum: ['apple', 'google'], required: true },
                 sub: { type: String, required: true },
                 email: { type: String, required: false },
+                picture: { type: String, required: false },
+                importedPicture: { type: String, required: false },
                 linkedAt: { type: Date, required: false },
             },
         ],
