@@ -4,7 +4,7 @@ const mongoose = require('mongoose')
 const User = require('../models/userModels')
 const { buildFeedPipeline } = require('../helpers/feedScoring')
 const { locationFieldsFor, userPoint } = require('../helpers/neighborhoods')
-const { invalidateFeedCache } = require('../helpers/redis')
+const { closeRedis, invalidateFeedCache, isRedisConfigured } = require('../helpers/redis')
 const {
     SEED_PASSWORD,
     HEYAB_EMAIL,
@@ -12,6 +12,26 @@ const {
     clearHeyabOutgoingSwipes,
     seedIncomingLikesToHeyab,
 } = require('./seed-data')
+
+/**
+ * Drops the API's cached feed for the owner and every seed user, whose feeds the seed just changed.
+ * Without REDIS_URL the deployed API keeps serving its cached copy for up to five minutes.
+ * @param owner - Owner account.
+ * @param seededUsers - Seed user documents.
+ * @returns Resolves once every key is cleared.
+ */
+async function clearSeededFeedCaches(owner, seededUsers) {
+    if (!isRedisConfigured()) {
+        console.warn(
+            'REDIS_URL is not set, so the API feed cache was not cleared. ' +
+            'Add the production REDIS_URL to palpal-api/.env, or pull to refresh in the app.'
+        )
+        return
+    }
+    const ids = [owner, ...seededUsers].map((user) => String(user._id))
+    await Promise.all(ids.map((id) => invalidateFeedCache(id)))
+    console.log(`Cleared the cached feed for ${ids.length} account(s).`)
+}
 
 async function seedSwipeUsers() {
     if (!process.env.MONGODB_URI) {
@@ -46,7 +66,7 @@ async function seedSwipeUsers() {
             `${likers}/${seededUsers.length} seed users already swiped right on ${HEYAB_EMAIL} (swipe right back to match).`
         )
 
-        await invalidateFeedCache(String(heyabUser._id))
+        await clearSeededFeedCaches(heyabUser, seededUsers)
 
         const feedCount = await User.aggregate(buildFeedPipeline(heyabUser, new Date()))
         console.log(`${HEYAB_EMAIL} feed candidates: ${feedCount.length}`)
@@ -58,6 +78,7 @@ async function seedSwipeUsers() {
     console.log('\nLog in as heyabw@gmail.com (or any seed email), then open /feed to swipe.\n')
 
     await mongoose.disconnect()
+    await closeRedis()
 }
 
 seedSwipeUsers().catch((error) => {
