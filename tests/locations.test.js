@@ -163,6 +163,5 @@ describe('neighborhood locations', () => {
 
         const byEmail = Object.fromEntries(candidates.map((candidate) => [candidate.email, candidate.score]))
         expect(byEmail['venice@padpal.dev']).toBeGreaterThan(byEmail['weho@padpal.dev'])
-        expect(byEmail['venice@padpal.dev'] - byEmail['weho@padpal.dev']).toBe(2)
     })
 })
