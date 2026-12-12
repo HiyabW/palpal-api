@@ -65,6 +65,7 @@ MatchSchema.index(
     }
 )
 MatchSchema.index({ from: 1, isAMatch: 1 })
+MatchSchema.index({ to: 1, type: 1, isAMatch: 1, _id: -1 })
 MatchSchema.index({ listingId: 1, type: 1, isAMatch: 1 })
 MatchSchema.index({ seekerId: 1, listingId: 1, type: 1 })
 
