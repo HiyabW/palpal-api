@@ -309,7 +309,23 @@ describe('integration link readers', () => {
             title: 'On Strava',
             items: [],
         })
-        await expect(readStrava('https://www.strava.com/activities/1')).rejects.toThrow(/athletes/)
+        await expect(readStrava('https://www.strava.com/activities/1')).rejects.toThrow(/embed code/)
+    })
+
+    test('Strava keeps the widget from pasted embed code', async () => {
+        const code = "<iframe height='160' width='300' frameborder='0' allowtransparency='true' scrolling='no' " +
+            "src='https://www.strava.com/athletes/227615/activity-summary/0f3a9c1b2d4e5f60718293a4b5c6d7e8f9a0b1c2'></iframe>"
+        await expect(readStrava(code)).resolves.toEqual({
+            url: 'https://www.strava.com/athletes/227615',
+            title: 'On Strava',
+            items: [],
+            embedUrl: 'https://www.strava.com/athletes/227615/activity-summary/0f3a9c1b2d4e5f60718293a4b5c6d7e8f9a0b1c2',
+        })
+        await expect(readStrava('https://www.strava.com/athletes/1/latest-runs/abc123def')).resolves.toMatchObject({
+            embedUrl: 'https://www.strava.com/athletes/1/latest-runs/abc123def',
+        })
+        await expect(readStrava('<iframe src="https://evil.example/athletes/1/latest-runs/abc123"></iframe>')).rejects.toThrow(/Strava/)
+        await expect(readStrava('https://www.strava.com/athletes/1/settings/abc123def')).rejects.toThrow(/embed code/)
     })
 })
 
