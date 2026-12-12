@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Keeps a user's profile image documents in sync with the ordered URL list they save.
+ */
+
 const createError = require('http-errors')
 const Image = require('../models/imageModels')
 const { findOwnerImagesSorted } = require('./imageOrder')
@@ -10,18 +14,21 @@ const {
 } = require('./storage')
 
 /**
- * Load profile images for a user in display order (`order`, then `_id`).
+ * Loads a user's profile images in display order (`order`, then `_id`).
+ * @param {string|import('mongoose').Types.ObjectId} userId - Owner user id.
+ * @returns {Promise<import('mongoose').Document[]>} The image documents.
  */
 async function listProfileImages(userId) {
     return findOwnerImagesSorted(userId)
 }
 
 /**
- * Sync the user's profile images to exactly the desired URL list (order = display order).
- * Profiles must keep 1–3 photos.
- *
- * @param {string|import('mongoose').Types.ObjectId} userId
- * @param {string[]} desiredUrls
+ * Makes the user's profile images exactly match the desired URL list, in that display order.
+ * Removed images are deleted from storage (best-effort) and the database. Profiles keep 1-3 photos.
+ * @param {string|import('mongoose').Types.ObjectId} userId - Owner user id.
+ * @param {string[]} desiredUrls - Uploaded image URLs in display order.
+ * @returns {Promise<import('mongoose').Document[]>} The resulting image documents.
+ * @throws {import('http-errors').HttpError} 400/403 for invalid, foreign or duplicate URLs.
  */
 async function syncProfileImages(userId, desiredUrls) {
     if (!Array.isArray(desiredUrls)) {

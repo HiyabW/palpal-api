@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Account deletion with a full cascade of the user's data.
+ */
+
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
@@ -11,8 +15,11 @@ const { deleteObject, extractKeyFromUrl } = require('./storage')
 const { invalidateChatCache, invalidateFeedCache } = require('./redis')
 
 /**
- * Hard-delete a user and cascade related PadPal data.
- * Best-effort for S3 / Redis; DB rows are always removed when present.
+ * Hard-deletes a user and cascades their images, matches, chats, conversations, invites,
+ * owned listings (and everything attached to them), tenancies, blocks and reports.
+ * S3 and Redis cleanup is best-effort; database rows are always removed.
+ * @param userId - User to delete.
+ * @returns The number of user documents deleted (0 or 1).
  */
 async function deleteAccountData(userId) {
     const id = userId

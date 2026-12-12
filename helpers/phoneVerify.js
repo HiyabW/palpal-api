@@ -1,3 +1,8 @@
+/**
+ * @fileoverview SMS phone verification through Twilio Verify, with an in-memory mock (code
+ * `000000`) for tests and unconfigured environments outside production.
+ */
+
 const createError = require('http-errors')
 const twilio = require('twilio')
 
@@ -7,6 +12,12 @@ const MOCK_TTL_MS = 10 * 60 * 1000
 /** @type {Map<string, { code: string, expiresAt: number }>} */
 const mockCodes = new Map()
 
+/**
+ * Converts a US phone number to E.164.
+ * @param phone - Phone in any format.
+ * @returns The `+1XXXXXXXXXX` number.
+ * @throws {import('http-errors').HttpError} 400 for numbers that are not valid US numbers.
+ */
 function toE164(phone) {
     const digits = String(phone || '').replace(/\D/g, '')
     if (digits.length === 10) return `+1${digits}`
@@ -17,12 +28,21 @@ function toE164(phone) {
     throw createError.BadRequest('Enter a valid US phone number')
 }
 
+/**
+ * Reduces a phone number to its 10 local digits (dropping a leading US 1).
+ * @param phone - Phone in any format.
+ * @returns The digits.
+ */
 function normalizePhoneDigits(phone) {
     const digits = String(phone || '').replace(/\D/g, '')
     if (digits.length === 11 && digits.startsWith('1')) return digits.slice(1)
     return digits
 }
 
+/**
+ * Whether all Twilio Verify credentials are set.
+ * @returns True when configured.
+ */
 function twilioConfigured() {
     return Boolean(
         process.env.TWILIO_ACCOUNT_SID &&
@@ -31,12 +51,20 @@ function twilioConfigured() {
     )
 }
 
+/**
+ * Whether to use the mock verifier: under tests, with TWILIO_VERIFY_MOCK=1, or without Twilio.
+ * @returns True when mocked.
+ */
 function useMockVerify() {
     if (process.env.NODE_ENV === 'test') return true
     if (process.env.TWILIO_VERIFY_MOCK === '1') return true
     return !twilioConfigured()
 }
 
+/**
+ * Creates a Twilio client from the environment.
+ * @returns The client.
+ */
 function getTwilioClient() {
     return twilio(
         process.env.TWILIO_ACCOUNT_SID,
@@ -45,8 +73,9 @@ function getTwilioClient() {
 }
 
 /**
- * Start an SMS verification for the given phone.
- * @returns {Promise<{ to: string, status: string, mock?: boolean }>}
+ * Starts an SMS verification for a phone, or stores the mock code when Twilio is mocked.
+ * @param {string} phone - US phone number in any format.
+ * @returns {Promise<{ to: string, status: string, mock?: boolean }>} The E.164 number and status.
  */
 async function sendPhoneVerification(phone) {
     const to = toE164(phone)
@@ -77,8 +106,11 @@ async function sendPhoneVerification(phone) {
 }
 
 /**
- * Check an SMS verification code.
- * @returns {Promise<{ to: string, status: string, mock?: boolean }>}
+ * Checks an SMS verification code.
+ * @param {string} phone - US phone number in any format.
+ * @param {string} code - Code the user entered.
+ * @returns {Promise<{ to: string, status: string, mock?: boolean }>} The E.164 number and `approved`.
+ * @throws {import('http-errors').HttpError} 400 for a wrong or expired code.
  */
 async function checkPhoneVerification(phone, code) {
     const to = toE164(phone)
@@ -126,6 +158,9 @@ async function checkPhoneVerification(phone, code) {
     }
 }
 
+/**
+ * Forgets all mock codes (tests only).
+ */
 function clearMockCodes() {
     mockCodes.clear()
 }

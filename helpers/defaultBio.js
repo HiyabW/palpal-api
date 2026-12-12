@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Starter bio generation for users who finish onboarding without writing one.
+ */
+
 const MONTHS = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
@@ -27,10 +31,20 @@ const GUEST_HABITS = {
     Never: "I'm more of a quiet-night-in person",
 }
 
+/**
+ * Whether a value is nullish or only whitespace.
+ * @param value - Value to check.
+ * @returns True when blank.
+ */
 function isBlank(value) {
     return value == null || String(value).trim() === ''
 }
 
+/**
+ * Where the user is looking: their neighborhood, else the first city's name.
+ * @param user - Plain user object.
+ * @returns The place, or an empty string.
+ */
 function placeFor(user) {
     if (!isBlank(user.neighborhood)) return String(user.neighborhood).trim()
     const city = Array.isArray(user.city) ? user.city.find((c) => !isBlank(c)) : user.city
@@ -38,6 +52,12 @@ function placeFor(user) {
     return String(city).split(',')[0].trim()
 }
 
+/**
+ * The user's move month, with the year when it is more than ten months away.
+ * @param user - Plain user object.
+ * @param now - Current date.
+ * @returns The month label, or an empty string for missing or past dates.
+ */
 function moveMonthFor(user, now) {
     if (!user.expectedMoveOut) return ''
     const date = new Date(user.expectedMoveOut)
@@ -49,15 +69,30 @@ function moveMonthFor(user, now) {
     return monthsAway <= 10 ? month : `${month} ${date.getUTCFullYear()}`
 }
 
+/**
+ * Joins items as natural English ("a, b and c").
+ * @param items - Items to join.
+ * @returns The joined text.
+ */
 function joinList(items) {
     if (items.length <= 1) return items.join('')
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
+/**
+ * Uppercases the first character.
+ * @param text - Text.
+ * @returns The capitalized text.
+ */
 function capitalize(text) {
     return text ? text[0].toUpperCase() + text.slice(1) : text
 }
 
+/**
+ * Turns lifestyle preferences into first-person habit phrases.
+ * @param user - Plain user object.
+ * @returns Habit phrases.
+ */
 function habitsFor(user) {
     return [
         CLEANLINESS_HABITS[user.cleanlinessPreferences],
@@ -67,6 +102,11 @@ function habitsFor(user) {
     ].filter(Boolean)
 }
 
+/**
+ * Up to four hobbies as lowercase phrases.
+ * @param user - Plain user object.
+ * @returns Hobby phrases.
+ */
 function hobbiesFor(user) {
     if (!Array.isArray(user.hobbies)) return []
     return user.hobbies
@@ -77,6 +117,12 @@ function hobbiesFor(user) {
         .map((hobby) => HOBBY_PHRASES[hobby] || hobby)
 }
 
+/**
+ * Gathers the data the bio templates use.
+ * @param user - Plain user object.
+ * @param now - Current date.
+ * @returns The template context.
+ */
 function buildContext(user, now) {
     return {
         place: placeFor(user),
@@ -86,16 +132,36 @@ function buildContext(user, now) {
     }
 }
 
+/**
+ * Habit sentence for a template.
+ * @param context - Template context.
+ * @returns The sentence, or '' without habits.
+ */
 const habitsSentence = ({ habits }) =>
     habits.length ? `${capitalize(joinList(habits))}.` : ''
 
+/**
+ * " in <place>" fragment.
+ * @param context - Template context.
+ * @returns The fragment, or ''.
+ */
 const inPlace = ({ place }) => (place ? ` in ${place}` : '')
+/**
+ * " by <month>" fragment.
+ * @param context - Template context.
+ * @returns The fragment, or ''.
+ */
 const byMonth = ({ month }) => (month ? ` by ${month}` : '')
+/**
+ * " around <month>" fragment.
+ * @param context - Template context.
+ * @returns The fragment, or ''.
+ */
 const aroundMonth = ({ month }) => (month ? ` around ${month}` : '')
 
 /**
- * Each template is a list of sentence builders. A builder returns '' when the
- * data it needs is missing, so every template still reads naturally.
+ * Bio templates. Each is a list of sentence builders that return '' when the data they need
+ * is missing, so every template still reads naturally.
  */
 const BIO_TEMPLATES = [
     [
@@ -139,9 +205,10 @@ const BIO_TEMPLATES = [
 ]
 
 /**
- * Starter bio built from onboarding data (KAN-164). Never empty.
- * @param {object} user - plain user object
- * @param {{ random?: () => number, now?: Date, templateIndex?: number }} [options]
+ * Builds a starter bio from onboarding data (KAN-164) using a random template. Never empty.
+ * @param {object} user - Plain user object.
+ * @param {{ random?: () => number, now?: Date, templateIndex?: number }} [options] - Randomness, clock and a fixed template for tests.
+ * @returns {string} The bio.
  */
 function generateDefaultBio(user = {}, options = {}) {
     const random = options.random || Math.random
