@@ -2,7 +2,7 @@
  * @fileoverview Link readers for the integration hub. Each turns a pasted public link into a
  * card snapshot ({ url, title, subtitle, imageUrl, items }) using only public pages and feeds:
  * Steam profile XML, Spotify's embed page, Apple Music page tags, Letterboxd RSS, a Goodreads
- * profile page, YouTube oEmbed, and a Strava profile link or embed widget.
+ * profile page, YouTube oEmbed, and a public Strava activity (shown with Strava's embed).
  */
 
 const {
@@ -36,6 +36,8 @@ const GOODREADS_IMAGE_HOSTS = ['i.gr-assets.com', 'images-na.ssl-images-amazon.c
 const YOUTUBE_HOSTS = ['www.youtube.com', 'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']
 const YOUTUBE_IMAGE_HOSTS = ['i.ytimg.com']
 const STRAVA_HOSTS = ['www.strava.com', 'strava.com']
+const STRAVA_SHORT_HOSTS = ['strava.app.link']
+const STRAVA_EMBED_HOSTS = ['strava-embeds.com']
 
 /**
  * Formats Steam hours on record.
@@ -475,23 +477,85 @@ async function readYouTube(raw) {
 const GONE_STATUSES = [404, 410]
 
 const STRAVA_WIDGETS = ['activity-summary', 'latest-rides', 'latest-runs']
+const STRAVA_ACTIVITY_PATH = /^\/activit(?:y|ies)\/(\d{1,15})(?:[/?#]|$)/
+const STRAVA_PASTE_HINT = 'Paste the link from Share > Copy link on one of your Strava activities.'
 
 /**
- * Reads a Strava profile link or the embed code from "Share your Activities". Strava's API
- * terms bar showing a member's data to other people, so the card shows Strava's own widget
- * (when embed code is pasted) plus a profile link.
- * @param raw - Pasted profile link, widget URL, or iframe embed code.
- * @returns The card snapshot: profile link and, for embed code, the widget URL.
- * @throws {import('http-errors').HttpError} 400 for other links.
+ * Finds the activity id behind a Strava share link (`strava.app.link`). The link redirects to the
+ * activity page, or serves a small page that names it, depending on the client.
+ * @param url - Share link.
+ * @returns The activity id.
+ * @throws {import('http-errors').HttpError} 400 when the link doesn't lead to an activity.
+ */
+async function stravaShareLinkActivity(url) {
+    try {
+        const page = await resolveShortLink(url.toString(), STRAVA_SHORT_HOSTS, STRAVA_HOSTS)
+        const id = (page.pathname.match(STRAVA_ACTIVITY_PATH) || [])[1]
+        if (id) return id
+    } catch (error) {
+        if (!/didn't lead/.test(error.message)) throw error
+    }
+    const { body } = await fetchText(url.toString(), [...STRAVA_SHORT_HOSTS, ...STRAVA_HOSTS])
+    const id = (body.match(/strava\.com\/activities\/(\d{1,15})/) || [])[1]
+    if (!id) throw badRequest(`That link isn't a Strava activity. ${STRAVA_PASTE_HINT}`)
+    return id
+}
+
+/**
+ * Reads one public Strava activity for the card. Strava's API terms bar showing a member's data
+ * to other people, so the card shows Strava's own activity embed (strava-embeds.com), which
+ * Strava draws. Also accepts the older athlete widget embed code saved before activities.
+ * @param raw - Activity share link (strava.app.link), activity URL, activity embed, or athlete widget code.
+ * @returns The card snapshot: activity link, its title, and the embed URL.
+ * @throws {import('http-errors').HttpError} 400 for other links, private or deleted activities.
  */
 async function readStrava(raw) {
     const text = String(raw ?? '').trim()
     const src = (text.match(/\bsrc\s*=\s*["']([^"']+)["']/i) || [])[1]
-    const url = pastedUrl(src || text, STRAVA_HOSTS, 'Paste your Strava profile link or embed code from strava.com.')
-    const match = url.pathname.match(/^\/athletes\/(\d{1,12})(?:\/([a-z-]+)\/([A-Za-z0-9]{6,64}))?\/?$/)
-    if (!match || (match[2] && !STRAVA_WIDGETS.includes(match[2]))) {
-        throw badRequest('Paste your Strava profile link or the embed code from "Share your Activities".')
+    const embedId = (text.match(/data-embed-id\s*=\s*["'](\d{1,15})["']/i) || [])[1]
+    if (/\/athletes\/\d/.test(src || text)) return readStravaAthleteWidget(src || text)
+
+    let id = embedId
+    if (!id) {
+        const url = pastedUrl(src || text, [...STRAVA_HOSTS, ...STRAVA_SHORT_HOSTS, ...STRAVA_EMBED_HOSTS], STRAVA_PASTE_HINT)
+        if (STRAVA_SHORT_HOSTS.includes(url.hostname)) id = await stravaShareLinkActivity(url)
+        else id = (url.pathname.match(STRAVA_ACTIVITY_PATH) || [])[1]
     }
+    if (!id) throw badRequest(STRAVA_PASTE_HINT)
+
+    const activityUrl = `https://www.strava.com/activities/${id}`
+    let page
+    try {
+        page = await fetchText(activityUrl, STRAVA_HOSTS)
+    } catch (error) {
+        if (GONE_STATUSES.includes(error.upstreamStatus)) {
+            throw badRequest("We couldn't find that Strava activity. It may have been deleted.")
+        }
+        throw error
+    }
+    // Strava sends logged-out visitors of a private or deleted activity to its sign-up page.
+    if (!STRAVA_ACTIVITY_PATH.test(page.url.pathname)) {
+        throw badRequest('That activity is private or was deleted. In Strava, set the activity and your profile to Everyone, then try again.')
+    }
+    const title = decodeText(metaContent(page.body, 'og:title'), 80).replace(/\s*\|\s*Strava\s*$/i, '')
+    return {
+        url: activityUrl,
+        title: title || 'Strava activity',
+        embedUrl: `https://strava-embeds.com/activity/${id}`,
+        items: [],
+    }
+}
+
+/**
+ * Reads the older athlete widget embed code ("Share your Activities" on strava.com).
+ * @param raw - Widget URL or profile link.
+ * @returns The card snapshot: profile link and, for a widget, the widget URL.
+ * @throws {import('http-errors').HttpError} 400 for other links or a missing profile.
+ */
+async function readStravaAthleteWidget(raw) {
+    const url = pastedUrl(raw, STRAVA_HOSTS, STRAVA_PASTE_HINT)
+    const match = url.pathname.match(/^\/athletes\/(\d{1,12})(?:\/([a-z-]+)\/([A-Za-z0-9]{6,64}))?\/?$/)
+    if (!match || (match[2] && !STRAVA_WIDGETS.includes(match[2]))) throw badRequest(STRAVA_PASTE_HINT)
     const [, id, widget, token] = match
     const snapshot = { url: `https://www.strava.com/athletes/${id}`, title: 'On Strava', items: [] }
     if (widget) snapshot.embedUrl = `https://www.strava.com/athletes/${id}/${widget}/${token}`

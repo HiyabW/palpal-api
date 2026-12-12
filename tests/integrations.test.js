@@ -319,6 +319,49 @@ describe('integration link readers', () => {
         await expect(readYouTube('https://www.youtube.com/watch?v=jfKfPfyJRdk')).rejects.toThrow(/public/)
     })
 
+    test('Strava reads a public activity from its link, share link or embed code', async () => {
+        const page = '<meta property="og:title" content="Phoenix, South Mountain Park/Preserve | Strava">'
+        const calls = fakeFetch([
+            ['strava.app.link/abc', respond('', 307, 'https://www.strava.com/activities/10975141863?share_sig=x')],
+            ['www.strava.com/activities/10975141863', respond(page)],
+        ])
+        const expected = {
+            url: 'https://www.strava.com/activities/10975141863',
+            title: 'Phoenix, South Mountain Park/Preserve',
+            embedUrl: 'https://strava-embeds.com/activity/10975141863',
+            items: [],
+        }
+        await expect(readStrava('https://strava.app.link/abc')).resolves.toEqual(expected)
+        await expect(readStrava('https://www.strava.com/activities/10975141863/overview')).resolves.toEqual(expected)
+        await expect(readStrava('https://strava-embeds.com/activity/10975141863')).resolves.toEqual(expected)
+        await expect(
+            readStrava('<div class="strava-embed-placeholder" data-embed-type="activity" data-embed-id="10975141863" data-style="standard"></div>')
+        ).resolves.toEqual(expected)
+        expect(calls.some((url) => url.includes('strava.app.link'))).toBe(true)
+    })
+
+    test('Strava finds the activity in a share page that does not redirect', async () => {
+        fakeFetch([
+            ['strava.app.link/page', respond('<a href="https://www.strava.com/activities/42?utm=1">Open</a>')],
+            ['www.strava.com/activities/42', respond('<meta property="og:title" content="Morning Run | Strava">')],
+        ])
+        await expect(readStrava('https://strava.app.link/page')).resolves.toMatchObject({ title: 'Morning Run' })
+    })
+
+    test('Strava rejects private, deleted and unrelated activity links', async () => {
+        fakeFetch([
+            ['www.strava.com/activities/7', respond('', 302, 'https://www.strava.com/register/free')],
+            ['www.strava.com/register/free', respond('<html>Sign up</html>')],
+            ['www.strava.com/activities/8', respond('gone', 404)],
+            ['strava.app.link/nothing', respond('<html>Open the app</html>')],
+        ])
+        await expect(readStrava('https://www.strava.com/activities/7')).rejects.toThrow(/private/)
+        await expect(readStrava('https://www.strava.com/activities/8')).rejects.toThrow(/couldn't find/)
+        await expect(readStrava('https://strava.app.link/nothing')).rejects.toThrow(/isn't a Strava activity/)
+        await expect(readStrava('https://www.strava.com/dashboard')).rejects.toThrow(/Copy link/)
+        await expect(readStrava('https://evil.example/activities/1')).rejects.toThrow(/Copy link/)
+    })
+
     test('Strava keeps only the profile link', async () => {
         fakeFetch([['www.strava.com/athletes/', respond('<html></html>')]])
         await expect(readStrava('strava.com/athletes/227615?ref=x')).resolves.toEqual({
@@ -326,7 +369,6 @@ describe('integration link readers', () => {
             title: 'On Strava',
             items: [],
         })
-        await expect(readStrava('https://www.strava.com/activities/1')).rejects.toThrow(/embed code/)
     })
 
     test('Strava keeps the widget from pasted embed code', async () => {
@@ -343,7 +385,7 @@ describe('integration link readers', () => {
             embedUrl: 'https://www.strava.com/athletes/1/latest-runs/abc123def',
         })
         await expect(readStrava('<iframe src="https://evil.example/athletes/1/latest-runs/abc123"></iframe>')).rejects.toThrow(/Strava/)
-        await expect(readStrava('https://www.strava.com/athletes/1/settings/abc123def')).rejects.toThrow(/embed code/)
+        await expect(readStrava('https://www.strava.com/athletes/1/settings/abc123def')).rejects.toThrow(/Copy link/)
     })
 
     test('Strava rejects a missing profile or widget but not a slow or guarded one', async () => {

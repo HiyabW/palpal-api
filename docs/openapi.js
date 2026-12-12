@@ -192,7 +192,7 @@ const spec = {
                 description: [
                     'Reads a pasted public link and saves a snapshot on the card: steam (profile, most played games),',
                     'spotify and appleMusic (playlist, album, artist or song), letterboxd (profile, latest films),',
-                    'steam and letterboxd also take a username. goodreads (profile, favorite books), youtube (video or playlist) or strava (profile link, or Share your Activities embed code; the card shows the Strava widget from `embedUrl`).',
+                    'steam and letterboxd also take a username. goodreads (profile, favorite books), youtube (video or playlist) or strava (a public activity: share link from the app, activity URL or embed code; the card shows the Strava activity embed from `embedUrl`).',
                     'A card shows at most 2 apps, the Pinterest board included; replacing an app does not count twice.',
                 ].join(' '),
                 security: bearerOrCookie,
