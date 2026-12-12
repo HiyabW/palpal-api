@@ -320,6 +320,25 @@ function verifiedMatchFilter(currUser) {
     return { isVerified: true }
 }
 
+// Account and contact fields other people's feeds must never receive (KAN-186).
+// Aggregations ignore select:false, so they are excluded here explicitly.
+const PRIVATE_FEED_FIELDS = Object.fromEntries(
+    [
+        'password',
+        'phone',
+        'phoneVerifiedAt',
+        'pendingEmail',
+        'emailChangeTokenHash',
+        'emailChangeExpiresAt',
+        'instagramBioChallenge',
+        'identityVerifiedAt',
+        'verifiedOnly',
+        'theme',
+        'lastActiveAt',
+        'location',
+    ].map((field) => [field, 0])
+)
+
 function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
     const currUserId = currUser._id
@@ -426,6 +445,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
                 existingMatch: 0,
                 userAge: 0,
                 distanceMeters: 0,
+                ...PRIVATE_FEED_FIELDS,
             },
         },
     ]
