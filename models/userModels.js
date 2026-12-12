@@ -223,6 +223,7 @@ const UserSchema = new Schema({
                     title: { type: String, required: false },
                     subtitle: { type: String, required: false },
                     imageUrl: { type: String, required: false },
+                    embedUrl: { type: String, required: false },
                     items: {
                         type: [
                             new Schema(

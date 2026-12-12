@@ -2,7 +2,7 @@
  * @fileoverview Link readers for the integration hub. Each turns a pasted public link into a
  * card snapshot ({ url, title, subtitle, imageUrl, items }) using only public pages and feeds:
  * Steam profile XML, Spotify's embed page, Apple Music page tags, Letterboxd RSS, a Goodreads
- * profile page, YouTube oEmbed, and a Strava profile link.
+ * profile page, YouTube oEmbed, and a Strava profile link or embed widget.
  */
 
 const {
@@ -442,18 +442,28 @@ async function readYouTube(raw) {
     }
 }
 
+const STRAVA_WIDGETS = ['activity-summary', 'latest-rides', 'latest-runs']
+
 /**
- * Validates a Strava profile link. Strava shows activities only to signed-in members, so the
- * card links to the profile without a snapshot.
- * @param raw - Pasted link.
- * @returns The card snapshot (link only).
+ * Reads a Strava profile link or the embed code from "Share your Activities". Strava's API
+ * terms bar showing a member's data to other people, so the card shows Strava's own widget
+ * (when embed code is pasted) plus a profile link.
+ * @param raw - Pasted profile link, widget URL, or iframe embed code.
+ * @returns The card snapshot: profile link and, for embed code, the widget URL.
  * @throws {import('http-errors').HttpError} 400 for other links.
  */
 async function readStrava(raw) {
-    const url = pastedUrl(raw, STRAVA_HOSTS, 'Paste your Strava profile link from strava.com.')
-    const id = (url.pathname.match(/^\/athletes\/(\d{1,12})\/?$/) || [])[1]
-    if (!id) throw badRequest('Paste your Strava profile link, like strava.com/athletes/123.')
-    return { url: `https://www.strava.com/athletes/${id}`, title: 'On Strava', items: [] }
+    const text = String(raw ?? '').trim()
+    const src = (text.match(/\bsrc\s*=\s*["']([^"']+)["']/i) || [])[1]
+    const url = pastedUrl(src || text, STRAVA_HOSTS, 'Paste your Strava profile link or embed code from strava.com.')
+    const match = url.pathname.match(/^\/athletes\/(\d{1,12})(?:\/([a-z-]+)\/([A-Za-z0-9]{6,64}))?\/?$/)
+    if (!match || (match[2] && !STRAVA_WIDGETS.includes(match[2]))) {
+        throw badRequest('Paste your Strava profile link or the embed code from "Share your Activities".')
+    }
+    const [, id, widget, token] = match
+    const snapshot = { url: `https://www.strava.com/athletes/${id}`, title: 'On Strava', items: [] }
+    if (widget) snapshot.embedUrl = `https://www.strava.com/athletes/${id}/${widget}/${token}`
+    return snapshot
 }
 
 const READERS = {
