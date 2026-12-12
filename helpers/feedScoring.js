@@ -14,6 +14,7 @@ const {
     mutualMatchStage,
 } = require('./compatibility')
 const { publicSocialConnections } = require('./socialOAuth')
+const { hideBrokenIntegrations } = require('./integrationVisibility')
 const { sortImagesByOrder } = require('./imageOrder')
 
 /**
@@ -314,10 +315,10 @@ function formatFeedResponse(candidates, pageSize = FEED_PAGE_SIZE) {
 
     for (const candidate of candidates.slice(0, pageSize)) {
         const { score, userImages, instagramBioChallenge, ...user } = candidate
-        compatibleUsers[user.email] = {
+        compatibleUsers[user.email] = hideBrokenIntegrations({
             ...user,
             socialConnections: publicSocialConnections(user),
-        }
+        })
         scoring.push([user.email, score])
         images[user.email] = sortImagesByOrder(userImages)
     }

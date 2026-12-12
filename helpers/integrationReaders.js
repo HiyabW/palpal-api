@@ -471,6 +471,9 @@ async function readYouTube(raw) {
     }
 }
 
+/** Upstream answers that mean the page is gone, not just slow. */
+const GONE_STATUSES = [404, 410]
+
 const STRAVA_WIDGETS = ['activity-summary', 'latest-rides', 'latest-runs']
 
 /**
@@ -492,6 +495,14 @@ async function readStrava(raw) {
     const [, id, widget, token] = match
     const snapshot = { url: `https://www.strava.com/athletes/${id}`, title: 'On Strava', items: [] }
     if (widget) snapshot.embedUrl = `https://www.strava.com/athletes/${id}/${widget}/${token}`
+    try {
+        await fetchText(snapshot.embedUrl || snapshot.url, STRAVA_HOSTS)
+    } catch (error) {
+        // Strava hides most of a profile from logged-out visitors, so only a missing page counts.
+        if (GONE_STATUSES.includes(error.upstreamStatus)) {
+            throw badRequest("We couldn't find that Strava profile or widget. Copy a fresh link or embed code.")
+        }
+    }
     return snapshot
 }
 
@@ -506,6 +517,7 @@ const READERS = {
 }
 
 module.exports = {
+    GONE_STATUSES,
     READERS,
     readAppleMusic,
     readGoodreads,

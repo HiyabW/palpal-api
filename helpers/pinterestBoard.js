@@ -301,7 +301,11 @@ async function loadPinterestBoard(raw) {
         throw badRequest('Pinterest did not respond. Try again in a moment.')
     }
 
-    if (!response.ok) throw badRequest(UNREADABLE_BOARD)
+    if (!response.ok) {
+        const error = badRequest(UNREADABLE_BOARD)
+        error.upstreamStatus = response.status
+        throw error
+    }
 
     let payload
     try {

@@ -19,6 +19,7 @@ const validate = require('../helpers/validate')
 const { feedPageSchema } = require('../helpers/validationSchema')
 const { listProfileImages } = require('../helpers/syncProfileImages')
 const { publicSocialConnections } = require('../helpers/socialOAuth')
+const { hideBrokenIntegrations } = require('../helpers/integrationVisibility')
 
 router.post('/getUser', asyncHandler(async (req, res) => {
     const lookupId = req.body.id || req.user._id
@@ -35,7 +36,10 @@ router.post('/getUser', asyncHandler(async (req, res) => {
     const images = await listProfileImages(user._id)
     const payload = user.toObject()
     delete payload.instagramBioChallenge
-    if (String(user._id) !== String(req.user._id)) delete payload.bioGenerated
+    if (String(user._id) !== String(req.user._id)) {
+        delete payload.bioGenerated
+        hideBrokenIntegrations(payload)
+    }
     payload.socialConnections = publicSocialConnections(user)
 
     res.send({ user: payload, images })
