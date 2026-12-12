@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Room listing rules: membership, photo validation, publish requirements and body mapping.
+ */
+
 const createError = require('http-errors')
 const { normalizeAddress } = require('./address')
 const {
@@ -6,6 +10,9 @@ const {
     isOwnedImageKey,
 } = require('./storage')
 
+/**
+ * Fields a draft needs before it can go live.
+ */
 const PUBLISH_REQUIRED_FIELDS = [
     'addressNormalized',
     'city',
@@ -16,6 +23,25 @@ const PUBLISH_REQUIRED_FIELDS = [
     'moveInDate',
 ]
 
+/** Listing fields copied as-is from a create/update body (the address is normalized separately). */
+const LISTING_BODY_FIELDS = [
+    'neighborhood',
+    'city',
+    'bed',
+    'bath',
+    'rent',
+    'moveInDate',
+    'leaseType',
+    'about',
+    'photos',
+]
+
+/**
+ * Whether a user created the listing or is an accepted tenant.
+ * @param listing - Listing document.
+ * @param userId - User id.
+ * @returns True for members.
+ */
 function isListingMember(listing, userId) {
     const uid = String(userId)
     if (String(listing.createdBy) === uid) return true
@@ -24,21 +50,35 @@ function isListingMember(listing, userId) {
     )
 }
 
+/**
+ * Requires the user to be a listing member.
+ * @param listing - Listing document.
+ * @param userId - User id.
+ * @throws {import('http-errors').HttpError} 403 for non-members.
+ */
 function assertListingMember(listing, userId) {
     if (!isListingMember(listing, userId)) {
         throw createError.Forbidden('You do not have permission to modify this listing')
     }
 }
 
+/**
+ * Lists required publish fields that are empty.
+ * @param listing - Listing document.
+ * @returns Missing field names.
+ */
 function getPublishMissingFields(listing) {
     return PUBLISH_REQUIRED_FIELDS.filter((field) => {
         const value = listing[field]
-        if (value == null || value === '') return true
-        if (field === 'photos' && Array.isArray(value) && value.length === 0) return true
-        return false
+        return value == null || value === ''
     })
 }
 
+/**
+ * Whether someone other than the creator has accepted a tenancy.
+ * @param listing - Listing document.
+ * @returns True when a roommate accepted.
+ */
 function hasAcceptedRoommate(listing) {
     return listing.tenants.some(
         (tenant) =>
@@ -47,6 +87,11 @@ function hasAcceptedRoommate(listing) {
     )
 }
 
+/**
+ * Users whose uploads may appear in the listing: the creator and accepted tenants.
+ * @param listing - Listing document.
+ * @returns Owner ids as strings.
+ */
 function getListingPhotoOwnerIds(listing) {
     const ownerIds = new Set([String(listing.createdBy)])
     for (const tenant of listing.tenants) {
@@ -57,6 +102,12 @@ function getListingPhotoOwnerIds(listing) {
     return ownerIds
 }
 
+/**
+ * Requires every photo to be an uploaded storage URL owned by a listing member.
+ * @param photos - Photo URLs, or undefined when not being changed.
+ * @param allowedOwnerIds - Ids whose uploads are allowed.
+ * @throws {import('http-errors').HttpError} 400 for invalid or foreign photos.
+ */
 function assertValidListingPhotos(photos, allowedOwnerIds) {
     if (photos === undefined) return
 
@@ -93,6 +144,11 @@ function assertValidListingPhotos(photos, allowedOwnerIds) {
     }
 }
 
+/**
+ * Requires a draft with every required field, at least one member photo and an accepted roommate.
+ * @param listing - Listing document.
+ * @throws {import('http-errors').HttpError} 400 naming what is missing.
+ */
 function assertCanPublish(listing) {
     if (listing.status !== 'draft') {
         throw createError.BadRequest('Only draft listings can be published')
@@ -116,34 +172,25 @@ function assertCanPublish(listing) {
     }
 }
 
+/**
+ * Copies provided body fields onto the listing, normalizing the address.
+ * @param listing - Listing document to mutate.
+ * @param body - Validated request body.
+ */
 function applyListingBody(listing, body) {
-    const {
-        address,
-        neighborhood,
-        city,
-        bed,
-        bath,
-        rent,
-        moveInDate,
-        leaseType,
-        about,
-        photos,
-    } = body
-
-    if (address !== undefined) {
-        listing.addressNormalized = normalizeAddress(address)
+    if (body.address !== undefined) {
+        listing.addressNormalized = normalizeAddress(body.address)
     }
-    if (neighborhood !== undefined) listing.neighborhood = neighborhood
-    if (city !== undefined) listing.city = city
-    if (bed !== undefined) listing.bed = bed
-    if (bath !== undefined) listing.bath = bath
-    if (rent !== undefined) listing.rent = rent
-    if (moveInDate !== undefined) listing.moveInDate = moveInDate
-    if (leaseType !== undefined) listing.leaseType = leaseType
-    if (about !== undefined) listing.about = about
-    if (photos !== undefined) listing.photos = photos
+    for (const field of LISTING_BODY_FIELDS) {
+        if (body[field] !== undefined) listing[field] = body[field]
+    }
 }
 
+/**
+ * Whether a Mongo error is the unique-index clash for a second live listing at the same address.
+ * @param err - Error from a save.
+ * @returns True for that duplicate-key error.
+ */
 function isDuplicateLiveAddressError(err) {
     return err?.code === 11000 && err?.keyPattern?.addressNormalized
 }

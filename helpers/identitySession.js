@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Identity verification flow on Stripe Identity, limited to one check per user and
+ * a shared beta budget of sessions.
+ */
+
 const createError = require('http-errors')
 const User = require('../models/userModels')
 const { IdentityBudget, IdentityCheck } = require('../models/identityCheck')
@@ -8,6 +13,10 @@ const {
     retrieveVerificationSession,
 } = require('./stripeIdentity')
 
+/**
+ * Atomically consumes one slot from the beta budget.
+ * @returns The updated budget, or null when the budget is used up.
+ */
 async function reserveIdentitySlot() {
     await IdentityBudget.updateOne(
         { _id: 'beta' },
@@ -21,6 +30,10 @@ async function reserveIdentitySlot() {
     )
 }
 
+/**
+ * Returns a slot to the beta budget after a failed session start.
+ * @returns Resolves when released.
+ */
 async function releaseIdentitySlot() {
     await IdentityBudget.updateOne(
         { _id: 'beta', consumed: { $gt: 0 } },
@@ -28,6 +41,11 @@ async function releaseIdentitySlot() {
     )
 }
 
+/**
+ * Marks a user as identity-verified (idempotent).
+ * @param userId - User id.
+ * @returns The verification result sent to the client.
+ */
 async function markVerified(userId) {
     const identityVerifiedAt = new Date()
     await User.updateOne(
@@ -49,6 +67,14 @@ async function markVerified(userId) {
     }
 }
 
+/**
+ * Starts or resumes a user's verification session. Verified users get their status; a user with
+ * an existing session gets its link (or is marked verified); new sessions consume a beta slot.
+ * @param user - Signed-in user document.
+ * @returns The verification status or the Stripe link to open.
+ * @throws {import('http-errors').HttpError} 409 when the user's one check is used, 403 when the
+ * beta budget is gone, 502 when Stripe returns no link.
+ */
 async function startIdentitySession(user) {
     if (user.isVerified) {
         return {
@@ -90,6 +116,11 @@ async function startIdentitySession(user) {
     }
 }
 
+/**
+ * Applies a Stripe `identity.verification_session.verified` webhook to the matching user.
+ * @param event - Verified Stripe event.
+ * @returns Resolves once handled; unrelated or mismatched events are ignored.
+ */
 async function applyIdentityEvent(event) {
     const session = event?.data?.object
     if (!session?.id) return

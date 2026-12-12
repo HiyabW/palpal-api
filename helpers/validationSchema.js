@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Joi request body schemas shared by the routes.
+ */
+
 const Joi = require('@hapi/joi')
 
 const usernameField = Joi.string()

@@ -1,14 +1,38 @@
+/**
+ * @fileoverview Public Instagram profile scraping (bio, privacy and recent posts) through the web
+ * profile API, falling back to parsing the profile page HTML.
+ */
+
 const createError = require('http-errors')
 
+/**
+ * Public app id Instagram's own web client sends; required by the web profile API.
+ */
 const IG_WEB_APP_ID = '936619743392459'
+/**
+ * Maximum recent posts kept in a feed snapshot.
+ */
 const MAX_SNAPSHOT = 6
 
+/**
+ * Test override for the whole lookup.
+ */
 let profileFetch = null
 
+/**
+ * Replaces the profile lookup (tests only).
+ * @param next - Lookup replacement, or anything else to restore the real one.
+ */
 function setInstagramProfileFetch(next) {
     profileFetch = typeof next === 'function' ? next : null
 }
 
+/**
+ * Validates and normalizes an Instagram handle.
+ * @param raw - Handle as typed.
+ * @returns The lowercase handle without `@`.
+ * @throws {import('http-errors').HttpError} 400 for invalid handles.
+ */
 function normalizeInstagramHandle(raw) {
     const handle = String(raw || '')
         .trim()
@@ -20,10 +44,19 @@ function normalizeInstagramHandle(raw) {
     return handle
 }
 
+/**
+ * Calls the global fetch.
+ * @param args - Fetch arguments.
+ * @returns The fetch promise.
+ */
 function defaultFetch(...args) {
     return fetch(...args)
 }
 
+/**
+ * Headers that mimic Instagram's mobile web client.
+ * @returns Request headers.
+ */
 function browserHeaders() {
     return {
         'User-Agent':
@@ -35,6 +68,11 @@ function browserHeaders() {
     }
 }
 
+/**
+ * Maps timeline edges to snapshot items, keeping at most {@link MAX_SNAPSHOT}.
+ * @param edges - Timeline media edges.
+ * @returns Snapshot items with id, permalink and thumbnail URL.
+ */
 function mapTimelineMedia(edges) {
     const list = Array.isArray(edges) ? edges : []
     const out = []
@@ -60,6 +98,11 @@ function mapTimelineMedia(edges) {
     return out
 }
 
+/**
+ * Parses a web profile API payload.
+ * @param payload - API response body.
+ * @returns The profile, or null when the payload has no user.
+ */
 function profileFromWebInfo(payload) {
     const user = payload?.data?.user || payload?.user
     if (!user) return null
@@ -80,6 +123,11 @@ function profileFromWebInfo(payload) {
     }
 }
 
+/**
+ * Finds and parses embedded profile JSON in a profile page.
+ * @param html - Page HTML.
+ * @returns The parsed JSON, or null.
+ */
 function extractSharedJson(html) {
     const patterns = [
         /<script type="application\/json" id="__NEXT_DATA__">([\s\S]*?)<\/script>/i,
@@ -92,12 +140,18 @@ function extractSharedJson(html) {
         try {
             return JSON.parse(match[1])
         } catch {
-            // keep trying
+            continue
         }
     }
     return null
 }
 
+/**
+ * Parses a profile page, preferring embedded JSON and falling back to regex extraction.
+ * @param html - Page HTML.
+ * @param handle - Normalized handle.
+ * @returns The profile.
+ */
 function profileFromHtml(html, handle) {
     const biographyMatch = html.match(/"biography"\s*:\s*"((?:\\.|[^"\\])*)"/)
     const privateMatch = html.match(/"is_private"\s*:\s*(true|false)/)
@@ -137,29 +191,34 @@ function profileFromHtml(html, handle) {
     }
 }
 
+/**
+ * Looks up a public Instagram profile.
+ * @param rawHandle - Handle as typed.
+ * @returns The profile: provider user id, handle, biography, privacy flag and recent media.
+ * @throws Error with status 404 when missing, 502 when Instagram blocks or fails the lookup.
+ */
 async function fetchInstagramPublicProfile(rawHandle) {
     const handle = normalizeInstagramHandle(rawHandle)
     if (profileFetch) {
         return profileFetch(handle)
     }
 
-    const fetchImpl = defaultFetch
     const apiUrl = `https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(handle)}`
     try {
-        const apiRes = await fetchImpl(apiUrl, { headers: browserHeaders() })
+        const apiRes = await defaultFetch(apiUrl, { headers: browserHeaders() })
         if (apiRes.ok) {
             const body = await apiRes.json().catch(() => null)
             const parsed = profileFromWebInfo(body)
             if (parsed) return parsed
         }
     } catch {
-        // fall through to HTML
+        // The HTML page below is the fallback.
     }
 
     const pageUrl = `https://www.instagram.com/${encodeURIComponent(handle)}/`
     let pageRes
     try {
-        pageRes = await fetchImpl(pageUrl, { headers: browserHeaders() })
+        pageRes = await defaultFetch(pageUrl, { headers: browserHeaders() })
     } catch (err) {
         const error = new Error(err.message || 'Could not reach Instagram')
         error.status = 502

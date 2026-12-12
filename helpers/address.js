@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Street address normalization for duplicate-listing checks.
+ */
+
 const STREET_ABBREVIATIONS = {
     avenue: 'ave',
     av: 'ave',
@@ -15,6 +19,11 @@ const STREET_ABBREVIATIONS = {
     unit: 'unit',
 }
 
+/**
+ * Lowercases an address, strips punctuation and abbreviates street words (e.g. "Avenue" to "ave").
+ * @param raw - Address as entered.
+ * @returns The normalized address, or an empty string.
+ */
 function normalizeAddress(raw) {
     if (raw == null || raw === '') return ''
 
