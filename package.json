@@ -12,7 +12,8 @@
     "seed:chat": "node scripts/seed-chat-users.js",
     "seed:locations": "node scripts/seed-locations.js",
     "test": "NODE_ENV=test jest --runInBand --forceExit",
-    "test:watch": "NODE_ENV=test jest --runInBand --watch"
+    "test:watch": "NODE_ENV=test jest --runInBand --watch",
+    "lint": "eslint ."
   },
   "keywords": [
     "roommate",
@@ -49,6 +50,10 @@
     "twilio": "^5.13.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsdoc": "^65.8.0",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "mkdirp": "^3.0.1",
     "mongodb-memory-server": "^12.0.0",
