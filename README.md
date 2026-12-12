@@ -42,7 +42,7 @@ Manual requests live in `rest.http`. Interactive docs are at `/api-docs` (raw sp
 - `app.js` — Express app, HTTP server, and Socket.io
 - `routes/` — HTTP handlers
 - `models/` — Mongoose models
-- `helpers/` — auth, validation, feed scoring, Redis, S3, sockets
+- `helpers/` — auth, validation, feed scoring, Redis, S3, realtime (Ably)
 - `scripts/` — seeds, feed benchmark, index checks, image migration
 
 ## Routes
