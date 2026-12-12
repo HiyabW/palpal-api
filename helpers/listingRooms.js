@@ -12,7 +12,7 @@ const {
 } = require('./feedScoring')
 const { buildBadgeTraits, buildHouseholdBadgeTraits } = require('./badgeTraits')
 const { isListingMember } = require('./listing')
-const { emitToUser, emitToRoom, conversationRoom } = require('./socket')
+const { emitToUser, emitToRoom, conversationRoom, flushEmits } = require('./socket')
 
 function canActAsLiveTenant(listing, userId) {
     if (!listing || listing.status !== 'live') return false
@@ -232,6 +232,7 @@ async function emitListingMatchCreated(match, conversation) {
     for (const participantId of conversation.participants) {
         emitToUser(participantId, 'listing_match_created', payload)
     }
+    await flushEmits()
 }
 
 async function resolveListingMatch({ listing, seekerId, triggeringTenantId }) {

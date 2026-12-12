@@ -12,7 +12,8 @@
     "seed:chat": "node scripts/seed-chat-users.js",
     "seed:locations": "node scripts/seed-locations.js",
     "test": "NODE_ENV=test jest --runInBand --forceExit",
-    "test:watch": "NODE_ENV=test jest --runInBand --watch"
+    "test:watch": "NODE_ENV=test jest --runInBand --watch",
+    "start:socket": "node socket-server.js"
   },
   "keywords": [
     "roommate",
@@ -28,6 +29,8 @@
     "@aws-sdk/s3-request-presigner": "^3.1051.0",
     "@google/generative-ai": "^0.21.0",
     "@hapi/joi": "^17.1.1",
+    "@socket.io/redis-adapter": "^8.3.0",
+    "@socket.io/redis-emitter": "^5.1.0",
     "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

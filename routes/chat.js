@@ -10,7 +10,7 @@ const { ObjectId } = require('mongodb')
 const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { sendGroupMessageSchema } = require('../helpers/validationSchema')
-const { emitToUser, emitToRoom, conversationRoom } = require('../helpers/socket')
+const { emitToUser, emitToRoom, conversationRoom, flushEmits } = require('../helpers/socket')
 const {
     getCachedChats,
     setCachedChats,
@@ -278,6 +278,7 @@ router.post('/sendMessage', asyncHandler(async (req, res) => {
 
     const messagePayload = savedChat.toObject()
     emitToUser(req.body.to, 'new_message', messagePayload)
+    await flushEmits()
 
     await invalidateChatCache(String(req.user._id))
     await invalidateChatCache(String(req.body.to))
@@ -311,6 +312,7 @@ router.post(
             }
         }
         await invalidateChatCache(String(req.user._id))
+        await flushEmits()
 
         res.send(chat)
     })

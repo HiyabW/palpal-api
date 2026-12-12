@@ -1,9 +1,14 @@
 const { Server } = require('socket.io')
-const { verifyAccessTokenString } = require('./jwtHelper')
+const { createAdapter } = require('@socket.io/redis-adapter')
+const { Emitter } = require('@socket.io/redis-emitter')
+const Redis = require('ioredis')
+const { verifyAccessTokenString, verifySocketToken } = require('./jwtHelper')
 const { ACCESS_TOKEN_COOKIE } = require('./authCookies')
 const Conversation = require('../models/conversationModels')
 
 let io = null
+let emitter = null
+let emitterClient = null
 
 function parseCookieHeader(cookieHeader) {
     if (!cookieHeader) return {}
@@ -14,12 +19,18 @@ function parseCookieHeader(cookieHeader) {
     }, {})
 }
 
-function getAccessTokenFromHandshake(socket) {
+async function authenticateHandshake(socket) {
     const authToken = socket.handshake.auth?.token
-    if (authToken) return authToken
+    if (authToken) return verifySocketToken(authToken)
 
     const parsed = parseCookieHeader(socket.handshake.headers?.cookie)
-    return parsed[ACCESS_TOKEN_COOKIE] || null
+    const cookieToken = parsed[ACCESS_TOKEN_COOKIE]
+    if (!cookieToken) throw new Error('Unauthorized')
+    return verifyAccessTokenString(cookieToken)
+}
+
+function createRedisClient() {
+    return new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null })
 }
 
 function conversationRoom(conversationId) {
@@ -31,14 +42,15 @@ function initSocket(httpServer, corsOptions) {
         cors: corsOptions,
     })
 
+    // Vercel functions publish through Redis (see emitToUser); the adapter delivers them here.
+    if (process.env.REDIS_URL) {
+        const pubClient = createRedisClient()
+        io.adapter(createAdapter(pubClient, pubClient.duplicate()))
+    }
+
     io.use(async (socket, next) => {
         try {
-            const token = getAccessTokenFromHandshake(socket)
-            if (!token) {
-                return next(new Error('Unauthorized'))
-            }
-
-            socket.userId = await verifyAccessTokenString(token)
+            socket.userId = await authenticateHandshake(socket)
             next()
         } catch {
             next(new Error('Unauthorized'))
@@ -98,16 +110,37 @@ function getIO() {
     return io
 }
 
-function emitToUser(userId, event, payload) {
-    if (!io) return false
-    io.to(String(userId)).emit(event, payload)
-    return true
+function getBroadcaster() {
+    if (io) return io
+    if (!process.env.REDIS_URL) return null
+    if (!emitter) {
+        emitterClient = createRedisClient()
+        emitterClient.on('error', (err) => console.error('[socket] redis emitter error:', err.message))
+        emitter = new Emitter(emitterClient)
+    }
+    return emitter
+}
+
+// Serverless functions can freeze once the response is sent. Redis replies in order,
+// so a PING answered on the emitter connection means every earlier publish went out.
+async function flushEmits() {
+    if (!emitterClient) return
+    try {
+        await emitterClient.ping()
+    } catch (err) {
+        console.error('[socket] flush failed:', err.message)
+    }
 }
 
 function emitToRoom(room, event, payload) {
-    if (!io) return false
-    io.to(room).emit(event, payload)
+    const broadcaster = getBroadcaster()
+    if (!broadcaster) return false
+    broadcaster.to(String(room)).emit(event, payload)
     return true
 }
 
-module.exports = { initSocket, getIO, conversationRoom, emitToUser, emitToRoom }
+function emitToUser(userId, event, payload) {
+    return emitToRoom(String(userId), event, payload)
+}
+
+module.exports = { initSocket, getIO, conversationRoom, emitToUser, emitToRoom, flushEmits }
