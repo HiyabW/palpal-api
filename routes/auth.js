@@ -76,8 +76,23 @@ const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
 const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
 const { markActive } = require('../helpers/activity')
 const { signupPrefill } = require('../helpers/signupPrefill')
+const { EVENTS, publicAnalyticsConfig, track } = require('../helpers/analytics')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
+
+/**
+ * Records a new account. The sign-up method also becomes a person property for breakdowns.
+ * @param userId - New user's id.
+ * @param method - `phone`, `google` or `apple`.
+ */
+function trackSignUp(userId, method) {
+    track({
+        distinctId: userId,
+        event: EVENTS.SIGNED_UP,
+        properties: { method },
+        setOnce: { signup_method: method, signed_up_at: new Date().toISOString() },
+    })
+}
 
 /**
  * Stamps the user's lastActiveAt with the current time.
@@ -245,6 +260,7 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
         lastActiveAt: new Date(),
     })
     const savedUser = await user.save()
+    trackSignUp(savedUser._id, 'phone')
     const accessToken = await signAccessToken(savedUser.id)
     const refreshToken = await signRefreshToken(savedUser.id)
 
@@ -261,6 +277,7 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     if (!isMatch) throw createError.Unauthorized('Username/password not valid')
 
     await touchLastActive(user._id)
+    track({ distinctId: user._id, event: EVENTS.LOGGED_IN, properties: { method: 'password' } })
 
     const gender = user?.gender
     const id = user?._id
@@ -278,12 +295,19 @@ router.get('/sso/config', (req, res) => {
     res.send(publicSsoConfig())
 })
 
+router.get('/analytics/config', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300')
+    res.send(publicAnalyticsConfig())
+})
+
 router.post('/sso', authLimiter, validate(ssoSignInSchema), asyncHandler(async (req, res) => {
     const { provider, idToken, nonce, name } = req.body
     const identity = await verifySsoIdToken(provider, idToken, nonce)
     const { user, created } = await findOrCreateSsoUser(provider, identity, name)
 
     await touchLastActive(user._id)
+    if (created) trackSignUp(user._id, provider)
+    else track({ distinctId: user._id, event: EVENTS.LOGGED_IN, properties: { method: provider } })
 
     const accessToken = await signAccessToken(user.id)
     const refreshToken = await signRefreshToken(user.id)

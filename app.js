@@ -26,6 +26,7 @@ const moderationRoute = require('./routes/moderation')
 const locationRoute = require('./routes/locations')
 const { apiLimiter } = require('./helpers/rateLimit')
 const { appleAppSiteAssociation } = require('./helpers/appleAppSiteAssociation')
+const { captureException } = require('./helpers/analytics')
 
 const BODY_LIMIT = '1mb'
 const MONGO_STATES = { 1: 'up', 2: 'connecting' }
@@ -46,6 +47,19 @@ app.use(cookieParser())
 // Stripe signs the raw request bytes. Skip JSON parsing on this path.
 const stripeWebhookPath = '/auth/stripe/webhook'
 app.use(stripeWebhookPath, express.raw({ type: 'application/json' }))
+
+/**
+ * The matched route pattern for error reports, such as `/match/saveMatch` or `/listings/:id`.
+ * Express resets `req.baseUrl` once a router exits, so the mount prefix is read from the URL;
+ * every router is mounted at a single path segment.
+ * @param req - Express request.
+ * @returns The pattern, or `unmatched` when no route handled the request.
+ */
+function routePattern(req) {
+    if (!req.route?.path) return 'unmatched'
+    const mount = req.originalUrl.split(/[?#]/)[0].split('/')[1]
+    return `/${mount}${req.route.path}`
+}
 
 /**
  * Wraps a body parser so it skips the Stripe webhook, which needs the raw body.
@@ -140,6 +154,14 @@ app.use((req, res, next) => {
 
 app.use((err, req, res, _next) => {
     const status = err.status || 500
+    if (status >= 500) {
+        captureException(err, {
+            userId: req.user?._id,
+            route: routePattern(req),
+            method: req.method,
+            status,
+        })
+    }
     if (process.env.NODE_ENV !== 'test') {
         console.error(JSON.stringify({
             message: err.message,
