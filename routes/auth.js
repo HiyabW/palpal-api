@@ -19,7 +19,12 @@ const {
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { createSubscriberTokenRequest } = require('../helpers/realtime')
-const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
+const {
+    setAuthCookies,
+    clearAuthCookies,
+    isNativeClient,
+    nativeTokenFields,
+} = require('../helpers/authCookies')
 const {
     REQUIRED_SIGNUP_PROMPT_ID,
     getPromptCatalogPublic,
@@ -227,7 +232,7 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
 
     setAuthCookies(res, { accessToken, refreshToken })
 
-    res.send({ id: savedUser._id })
+    res.send({ id: savedUser._id, ...nativeTokenFields(req, { accessToken, refreshToken }) })
 }))
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res, next) => {
@@ -248,7 +253,7 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
 
     setAuthCookies(res, { accessToken, refreshToken })
 
-    res.send({ gender, id, isOnboarded })
+    res.send({ gender, id, isOnboarded, ...nativeTokenFields(req, { accessToken, refreshToken }) })
 }))
 
 router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res) => {
@@ -309,6 +314,7 @@ router.patch('/profile', verifyAccessToken, validate(profilePatchSchema), asyncH
 
 router.post('/refreshToken', asyncHandler(async (req, res, next) => {
     const refreshToken = req.cookies?.refreshToken
+        || (isNativeClient(req) ? req.body?.refreshToken : null)
     if (!refreshToken) throw createError.Unauthorized('No refresh token')
     const userId = await verifyRefreshToken(refreshToken)
 
@@ -317,7 +323,10 @@ router.post('/refreshToken', asyncHandler(async (req, res, next) => {
 
     setAuthCookies(res, { accessToken, refreshToken: newRefreshToken })
 
-    res.send({ ok: true })
+    res.send({
+        ok: true,
+        ...nativeTokenFields(req, { accessToken, refreshToken: newRefreshToken }),
+    })
 }))
 
 router.post(

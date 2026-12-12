@@ -38,7 +38,19 @@ function clearAuthCookies(res) {
     res.clearCookie(REFRESH_TOKEN_COOKIE, clearOptions)
 }
 
+// The iOS app runs at capacitor://localhost, where WKWebView drops these cross-site
+// cookies, so native clients get the tokens in the body and send them as a bearer header.
+function isNativeClient(req) {
+    return req.get('X-PadPal-Client') === 'native'
+}
+
+function nativeTokenFields(req, { accessToken, refreshToken }) {
+    return isNativeClient(req) ? { accessToken, refreshToken } : {}
+}
+
 module.exports = {
+    isNativeClient,
+    nativeTokenFields,
     ACCESS_TOKEN_COOKIE,
     REFRESH_TOKEN_COOKIE,
     setAccessTokenCookie,
