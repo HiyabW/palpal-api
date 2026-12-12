@@ -22,6 +22,7 @@ const {
     confirmEmailChangeSchema,
     instagramBioStartSchema,
     socialHandleSchema,
+    integrationLinkSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
 const { createSubscriberTokenRequest } = require('../helpers/realtime')
@@ -73,6 +74,7 @@ const {
     verifyInstagramBioChallenge,
 } = require('../helpers/socialOAuth')
 const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
+const { connectIntegration, hubProviders, removeIntegration } = require('../helpers/integrations')
 const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
 const { markActive } = require('../helpers/activity')
 const { signupPrefill } = require('../helpers/signupPrefill')
@@ -381,6 +383,26 @@ router.patch('/profile', verifyAccessToken, validate(profilePatchSchema), asyncH
             order: doc.order,
         })),
     })
+}))
+
+router.get('/integrations/config', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300')
+    res.send({ providers: hubProviders() })
+})
+
+router.put(
+    '/integrations/:provider',
+    verifyAccessToken,
+    validate(integrationLinkSchema),
+    asyncHandler(async (req, res) => {
+        const user = await connectIntegration(req.user._id, req.params.provider, req.body.url)
+        res.send({ user: user.toJSON() })
+    })
+)
+
+router.delete('/integrations/:provider', verifyAccessToken, asyncHandler(async (req, res) => {
+    const user = await removeIntegration(req.user._id, req.params.provider)
+    res.send({ user: user.toJSON() })
 }))
 
 router.post('/refreshToken', asyncHandler(async (req, res) => {

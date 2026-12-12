@@ -209,6 +209,42 @@ const UserSchema = new Schema({
         ),
         required: false,
     },
+    // Integration hub apps on the card (KAN-200): a snapshot read from a pasted public link.
+    integrations: {
+        type: [
+            new Schema(
+                {
+                    provider: {
+                        type: String,
+                        required: true,
+                        enum: ['steam', 'spotify', 'appleMusic', 'letterboxd', 'goodreads', 'youtube', 'strava'],
+                    },
+                    url: { type: String, required: true },
+                    title: { type: String, required: false },
+                    subtitle: { type: String, required: false },
+                    imageUrl: { type: String, required: false },
+                    items: {
+                        type: [
+                            new Schema(
+                                {
+                                    id: { type: String, required: false },
+                                    title: { type: String, required: false },
+                                    subtitle: { type: String, required: false },
+                                    imageUrl: { type: String, required: false },
+                                    link: { type: String, required: false },
+                                },
+                                { _id: false }
+                            ),
+                        ],
+                        default: undefined,
+                    },
+                    fetchedAt: { type: Date, required: false },
+                },
+                { _id: false }
+            ),
+        ],
+        default: undefined,
+    },
     // Verified social ownership (KAN-141 / KAN-143). Legacy string fields remain for seed/display.
     socialConnections: {
         instagram: {

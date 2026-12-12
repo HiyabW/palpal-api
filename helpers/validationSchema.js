@@ -119,6 +119,10 @@ const confirmEmailChangeSchema = Joi.object({
     token: Joi.string().trim().min(16).required(),
 })
 
+const integrationLinkSchema = Joi.object({
+    url: Joi.string().trim().max(500).required(),
+}).unknown(false)
+
 
 const verifyIdentitySchema = Joi.object({
     // Client-side FaceID (face-api.js) reports success; server only flips status after this call.
@@ -244,4 +248,5 @@ module.exports = {
     unblockSchema,
     instagramBioStartSchema,
     socialHandleSchema,
+    integrationLinkSchema,
 }

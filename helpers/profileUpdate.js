@@ -11,6 +11,7 @@ const { normalizePromptAnswers } = require('./promptCatalog')
 const { normalizePhoneDigits } = require('./phoneVerify')
 const { assertPhoneAvailable } = require('./uniquePhone')
 const { loadPinterestBoard } = require('./pinterestBoard')
+const { assertCardHasRoom } = require('./integrations')
 const { generateDefaultBio, isBlank } = require('./defaultBio')
 const { EVENTS, track } = require('./analytics')
 
@@ -111,6 +112,7 @@ async function applyProfileUpdate(userId, body) {
         if (raw == null || String(raw).trim() === '') {
             unset.pinterestBoard = 1
         } else {
+            assertCardHasRoom(existingUser, 'pinterest')
             allowedFields.pinterestBoard = await loadPinterestBoard(raw)
         }
     }
