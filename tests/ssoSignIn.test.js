@@ -26,7 +26,7 @@ function signIn(body) {
 
 describe('KAN-182 Sign in with Apple and Google', () => {
     const realFetch = global.fetch
-    const ENV_KEYS = ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS', 'SSO_APPLE_ENABLED', 'SSO_GOOGLE_ENABLED']
+    const ENV_KEYS = ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS', 'GOOGLE_IOS_CLIENT_ID', 'SSO_APPLE_ENABLED', 'SSO_GOOGLE_ENABLED']
     const previous = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]))
 
     beforeAll(async () => {
@@ -48,6 +48,7 @@ describe('KAN-182 Sign in with Apple and Google', () => {
     beforeEach(async () => {
         await clearDb()
         process.env.GOOGLE_CLIENT_IDS = GOOGLE_AUD
+        delete process.env.GOOGLE_IOS_CLIENT_ID
         process.env.APPLE_CLIENT_IDS = `${APPLE_AUD},com.padpal.app`
         process.env.SSO_GOOGLE_ENABLED = '1'
         process.env.SSO_APPLE_ENABLED = 'true'
@@ -67,6 +68,22 @@ describe('KAN-182 Sign in with Apple and Google', () => {
         delete process.env.APPLE_CLIENT_IDS
         const res = await request(app).get('/auth/sso/config')
         expect(res.body).toEqual({ apple: null, google: { clientId: GOOGLE_AUD } })
+    })
+
+    test('iOS client ID is shared in config and accepted as an audience', async () => {
+        const iosAud = 'ios-client.apps.googleusercontent.com'
+        process.env.GOOGLE_IOS_CLIENT_ID = iosAud
+        const config = await request(app).get('/auth/sso/config')
+        expect(config.body.google).toEqual({ clientId: GOOGLE_AUD, iosClientId: iosAud })
+        const res = await signIn({ idToken: idToken({}, { audience: iosAud }) })
+        expect(res.status).toBe(200)
+    })
+
+    test('iOS client ID alone does not switch Google on', async () => {
+        delete process.env.GOOGLE_CLIENT_IDS
+        process.env.GOOGLE_IOS_CLIENT_ID = 'ios-client.apps.googleusercontent.com'
+        const config = await request(app).get('/auth/sso/config')
+        expect(config.body.google).toBeNull()
     })
 
     test('unconfigured provider is unavailable', async () => {

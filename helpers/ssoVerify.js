@@ -16,6 +16,7 @@ const PROVIDERS = {
         jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
         issuers: ['https://accounts.google.com', 'accounts.google.com'],
         audienceEnv: 'GOOGLE_CLIENT_IDS',
+        iosClientEnv: 'GOOGLE_IOS_CLIENT_ID',
         flagEnv: 'SSO_GOOGLE_ENABLED',
     },
 }
@@ -24,15 +25,36 @@ const JWKS_TTL_MS = 60 * 60 * 1000
 const jwksCache = new Map()
 
 /**
- * Accepted token audiences for a provider, from its env var.
+ * Client IDs listed in a provider's audience env var.
  * @param provider - `apple` or `google`.
  * @returns Client IDs, first one used by the web client.
  */
-function audiencesFor(provider) {
+function webClientIdsFor(provider) {
     return String(process.env[PROVIDERS[provider].audienceEnv] || '')
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean)
+}
+
+/**
+ * Client ID the iOS app signs in with natively (KAN-210), if the provider has one set.
+ * @param provider - `apple` or `google`.
+ * @returns The iOS client ID or null.
+ */
+function iosClientIdFor(provider) {
+    const env = PROVIDERS[provider].iosClientEnv
+    return (env && String(process.env[env] || '').trim()) || null
+}
+
+/**
+ * Accepted token audiences for a provider: its web client IDs plus its iOS client ID.
+ * @param provider - `apple` or `google`.
+ * @returns Client IDs.
+ */
+function audiencesFor(provider) {
+    const ios = iosClientIdFor(provider)
+    const web = webClientIdsFor(provider)
+    return ios && !web.includes(ios) ? [...web, ios] : web
 }
 
 /**
@@ -51,21 +73,24 @@ function isProviderEnabled(provider) {
  * @returns True when the provider can be used.
  */
 function isProviderConfigured(provider) {
-    return Boolean(PROVIDERS[provider]) && isProviderEnabled(provider) && audiencesFor(provider).length > 0
+    return Boolean(PROVIDERS[provider]) && isProviderEnabled(provider) && webClientIdsFor(provider).length > 0
 }
 
 /**
- * Client IDs the web app needs, null for providers that are off or not set up.
- * @returns `{ apple, google }`, each `{ clientId }` or null.
+ * Client IDs the app needs, null for providers that are off or not set up.
+ * @returns `{ apple, google }`, each `{ clientId, iosClientId? }` or null.
  */
 function publicSsoConfig() {
     /**
      * Public config for one provider.
      * @param provider - `apple` or `google`.
-     * @returns `{ clientId }` or null.
+     * @returns `{ clientId, iosClientId? }` or null.
      */
-    const clientFor = (provider) =>
-        isProviderConfigured(provider) ? { clientId: audiencesFor(provider)[0] } : null
+    const clientFor = (provider) => {
+        if (!isProviderConfigured(provider)) return null
+        const iosClientId = iosClientIdFor(provider)
+        return { clientId: webClientIdsFor(provider)[0], ...(iosClientId ? { iosClientId } : {}) }
+    }
     return { apple: clientFor('apple'), google: clientFor('google') }
 }
 
