@@ -204,6 +204,9 @@ const UserSchema = new Schema({
                     default: undefined,
                 },
                 fetchedAt: { type: Date, required: false },
+                brokenAt: { type: Date, required: false },
+                brokenReason: { type: String, required: false, enum: ['gone', 'private', 'unreachable'] },
+                failCount: { type: Number, required: false },
             },
             { _id: false }
         ),
@@ -240,6 +243,9 @@ const UserSchema = new Schema({
                         default: undefined,
                     },
                     fetchedAt: { type: Date, required: false },
+                    brokenAt: { type: Date, required: false },
+                    brokenReason: { type: String, required: false, enum: ['gone', 'private', 'unreachable'] },
+                    failCount: { type: Number, required: false },
                 },
                 { _id: false }
             ),

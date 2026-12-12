@@ -236,6 +236,22 @@ describe('integration link readers', () => {
         await expect(readLetterboxd('https://letterboxd.com/film/dune/')).rejects.toThrow(/profile link/)
     })
 
+    test('Steam and Letterboxd accept a typed username and say when it does not exist', async () => {
+        const calls = fakeFetch([
+            ['steamcommunity.com/id/gaben/', respond(steamXml([['Control', 870780, '8.7']]))],
+            ['steamcommunity.com/profiles/76561197960434622/', respond(steamXml([['Control', 870780, '8.7']]))],
+            ['steamcommunity.com/id/nobody/', respond('<response><error>nope</error></response>')],
+            ['letterboxd.com/dave/rss/', respond(LETTERBOXD_RSS)],
+        ])
+        await expect(readSteam('@gaben')).resolves.toMatchObject({ title: 'Most played on Steam' })
+        await expect(readSteam('76561197960434622')).resolves.toMatchObject({ title: 'Most played on Steam' })
+        await expect(readSteam('nobody')).rejects.toThrow("We couldn't find @nobody on Steam")
+        await expect(readLetterboxd('@Dave')).resolves.toMatchObject({ url: 'https://letterboxd.com/dave/' })
+        await expect(readLetterboxd('ghost')).rejects.toThrow("We couldn't find @ghost on Letterboxd.")
+        expect(calls).toContain('https://steamcommunity.com/id/gaben/?xml=1')
+        expect(calls).toContain('https://steamcommunity.com/profiles/76561197960434622/?xml=1')
+    })
+
     test('Letterboxd follows boxd.it and rejects empty feeds', async () => {
         fakeFetch([
             ['boxd.it/abc', respond('', 302, 'https://letterboxd.com/empty/')],
@@ -304,6 +320,7 @@ describe('integration link readers', () => {
     })
 
     test('Strava keeps only the profile link', async () => {
+        fakeFetch([['www.strava.com/athletes/', respond('<html></html>')]])
         await expect(readStrava('strava.com/athletes/227615?ref=x')).resolves.toEqual({
             url: 'https://www.strava.com/athletes/227615',
             title: 'On Strava',
@@ -313,6 +330,7 @@ describe('integration link readers', () => {
     })
 
     test('Strava keeps the widget from pasted embed code', async () => {
+        fakeFetch([['www.strava.com/athletes/', respond('<html></html>')]])
         const code = "<iframe height='160' width='300' frameborder='0' allowtransparency='true' scrolling='no' " +
             "src='https://www.strava.com/athletes/227615/activity-summary/0f3a9c1b2d4e5f60718293a4b5c6d7e8f9a0b1c2'></iframe>"
         await expect(readStrava(code)).resolves.toEqual({
@@ -326,6 +344,17 @@ describe('integration link readers', () => {
         })
         await expect(readStrava('<iframe src="https://evil.example/athletes/1/latest-runs/abc123"></iframe>')).rejects.toThrow(/Strava/)
         await expect(readStrava('https://www.strava.com/athletes/1/settings/abc123def')).rejects.toThrow(/embed code/)
+    })
+
+    test('Strava rejects a missing profile or widget but not a slow or guarded one', async () => {
+        fakeFetch([
+            ['/athletes/404', respond('gone', 404)],
+            ['/athletes/403', respond('nope', 403)],
+        ])
+        await expect(readStrava('https://www.strava.com/athletes/404')).rejects.toThrow(/couldn't find/)
+        await expect(readStrava('https://www.strava.com/athletes/403')).resolves.toMatchObject({
+            url: 'https://www.strava.com/athletes/403',
+        })
     })
 })
 
@@ -361,6 +390,7 @@ describe('integration hub routes', () => {
         fakeFetch([
             ['steamcommunity.com', respond(steamXml([['Control', 870780, '8.7']]))],
             ['/oembed', respond({ title: 'Video', author_name: 'Me', thumbnail_url: 'https://i.ytimg.com/vi/x/hq.jpg' })],
+            ['www.strava.com/athletes/', respond('<html></html>')],
         ])
 
         const steam = await request(app)
@@ -464,5 +494,143 @@ describe('integration hub routes', () => {
             .put('/auth/integrations/strava')
             .send({ url: 'https://www.strava.com/athletes/1' })
             .expect(401)
+    })
+})
+
+describe('daily integration refresh', () => {
+    const { refreshStaleIntegrations, STALE_AFTER_MS } = require('../helpers/integrationRefresh')
+
+    beforeAll(async () => {
+        await startTestDb()
+    })
+
+    afterAll(async () => {
+        await stopTestDb()
+    })
+
+    beforeEach(async () => {
+        await clearDb()
+        delete process.env.CRON_SECRET
+    })
+
+    afterEach(() => {
+        setIntegrationFetch(null)
+        setPinterestBoardFetch(null)
+    })
+
+    test('re-reads stale snapshots, keeps old data on failure, and skips fresh ones and Strava', async () => {
+        const now = new Date('2026-12-13T10:00:00Z')
+        const old = new Date(now.getTime() - STALE_AFTER_MS - 1000)
+        const fresh = new Date(now.getTime() - 1000)
+        const stale = await User.create({
+            email: 'stale@padpal.test',
+            username: 'stale',
+            password: 'Password123!',
+            integrations: [
+                { provider: 'steam', url: 'https://steamcommunity.com/id/gaben/', items: [], fetchedAt: old },
+                { provider: 'letterboxd', url: 'https://letterboxd.com/gone/', title: 'Recently watched', items: [{ id: 'x', title: 'Old film' }], fetchedAt: old },
+                { provider: 'strava', url: 'https://www.strava.com/athletes/1', fetchedAt: old },
+            ],
+        })
+        await User.create({
+            email: 'fresh@padpal.test',
+            username: 'fresh',
+            password: 'Password123!',
+            integrations: [{ provider: 'steam', url: 'https://steamcommunity.com/id/other/', items: [], fetchedAt: fresh }],
+        })
+        const calls = fakeFetch([
+            ['steamcommunity.com/id/gaben/', respond(steamXml([['Control', 870780, '8.7']]))],
+            ['www.strava.com/athletes/1', respond('<html></html>')],
+        ])
+
+        const result = await refreshStaleIntegrations({ now })
+
+        expect(result).toEqual({ refreshed: 2, failed: 1, broken: 1 })
+        expect(calls.some((url) => url.includes('/id/other/'))).toBe(false)
+        const saved = await User.findById(stale._id).lean()
+        const byProvider = Object.fromEntries(saved.integrations.map((entry) => [entry.provider, entry]))
+        expect(byProvider.steam.items.map((item) => item.title)).toEqual(['Control'])
+        expect(byProvider.steam.fetchedAt).toEqual(now)
+        expect(byProvider.letterboxd.items.map((item) => item.title)).toEqual(['Old film'])
+        expect(byProvider.letterboxd).toMatchObject({ fetchedAt: now, brokenAt: now, brokenReason: 'gone', failCount: 1 })
+        expect(byProvider.strava.fetchedAt).toEqual(now)
+    })
+
+    test('a site that does not answer is retried, marked unreachable on day three, and recovers', async () => {
+        const day = 24 * 60 * 60 * 1000
+        const start = new Date('2026-12-13T10:00:00Z')
+        const user = await User.create({
+            email: 'slow@padpal.test',
+            username: 'slow',
+            password: 'Password123!',
+            integrations: [{ provider: 'steam', url: 'https://steamcommunity.com/id/gaben/', items: [], fetchedAt: new Date(start.getTime() - day) }],
+        })
+        const steam = async () => (await User.findById(user._id).lean()).integrations[0]
+        fakeFetch([['steamcommunity.com', respond('busy', 503)]])
+
+        await refreshStaleIntegrations({ now: start })
+        expect(await steam()).toMatchObject({ failCount: 1 })
+        expect((await steam()).brokenAt).toBeUndefined()
+        await refreshStaleIntegrations({ now: new Date(start.getTime() + day) })
+        const third = new Date(start.getTime() + 2 * day)
+        await refreshStaleIntegrations({ now: third })
+        expect(await steam()).toMatchObject({ failCount: 3, brokenAt: third, brokenReason: 'unreachable' })
+
+        fakeFetch([['steamcommunity.com', respond(steamXml([['Control', 870780, '8.7']]))]])
+        await refreshStaleIntegrations({ now: new Date(start.getTime() + 3 * day) })
+        const healed = await steam()
+        expect(healed.brokenAt).toBeUndefined()
+        expect(healed.failCount).toBeUndefined()
+        expect(healed.items).toHaveLength(1)
+    })
+
+    test('a deleted Pinterest board is marked broken and hidden from other people', async () => {
+        const now = new Date('2026-12-13T10:00:00Z')
+        const owner = await registerAndLogin(app, { email: 'owner@test.com', phone: '5551110001' })
+        const viewer = await registerAndLogin(app, { email: 'viewer@test.com', phone: '5551110002' })
+        await User.updateOne(
+            { _id: owner.id },
+            {
+                $set: {
+                    pinterestBoard: { url: 'https://www.pinterest.com/padpal/mood-board/', pins: [], fetchedAt: new Date(0) },
+                    integrations: [
+                        { provider: 'letterboxd', url: 'https://letterboxd.com/gone/', items: [], fetchedAt: now, brokenAt: now, brokenReason: 'gone' },
+                        { provider: 'youtube', url: 'https://www.youtube.com/watch?v=x', items: [], fetchedAt: now },
+                    ],
+                },
+            }
+        )
+        setPinterestBoardFetch(async () => respond('gone', 404))
+
+        await refreshStaleIntegrations({ now })
+
+        const saved = await User.findById(owner.id).lean()
+        expect(saved.pinterestBoard).toMatchObject({ brokenReason: 'gone', brokenAt: now })
+        const seen = await request(app)
+            .post('/feed/getUser')
+            .set(authHeader(viewer.accessToken))
+            .send({ id: String(owner.id) })
+            .expect(200)
+        expect(seen.body.user.pinterestBoard).toBeUndefined()
+        expect(seen.body.user.integrations.map((entry) => entry.provider)).toEqual(['youtube'])
+        expect(seen.body.user.integrations[0].failCount).toBeUndefined()
+        const own = await request(app)
+            .post('/feed/getUser')
+            .set(authHeader(owner.accessToken))
+            .send({})
+            .expect(200)
+        expect(own.body.user.integrations.map((entry) => entry.provider)).toEqual(['letterboxd', 'youtube'])
+        expect(own.body.user.pinterestBoard.brokenReason).toBe('gone')
+    })
+
+    test('the cron route refuses calls without the Vercel cron secret', async () => {
+        await request(app).get('/cron/refreshIntegrations').expect(401)
+        process.env.CRON_SECRET = 'test-secret'
+        await request(app).get('/cron/refreshIntegrations').set('Authorization', 'Bearer wrong').expect(401)
+        const ok = await request(app)
+            .get('/cron/refreshIntegrations')
+            .set('Authorization', 'Bearer test-secret')
+            .expect(200)
+        expect(ok.body).toEqual({ refreshed: 0, failed: 0, broken: 0 })
     })
 })
