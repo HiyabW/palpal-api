@@ -158,6 +158,15 @@ const listingCandidatesSchema = Joi.object({
 
 const listingFeedSchema = Joi.object({}).unknown(false)
 
+/**
+ * Ids already in the client's card stack, so the next feed page skips them (KAN-191).
+ */
+const FEED_EXCLUDE_MAX = 100
+
+const feedPageSchema = Joi.object({
+    exclude: Joi.array().items(objectIdString).max(FEED_EXCLUDE_MAX).optional(),
+})
+
 const saveListingSwipeSchema = Joi.object({
     listingId: objectIdString.required(),
     targetUserId: objectIdString.optional(),
@@ -225,6 +234,7 @@ module.exports = {
     inviteListingSchema,
     listingCandidatesSchema,
     listingFeedSchema,
+    feedPageSchema,
     saveListingSwipeSchema,
     getListingMatchSchema,
     sendGroupMessageSchema,

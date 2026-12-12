@@ -156,6 +156,11 @@ const PRIVATE_FEED_FIELDS = Object.fromEntries(
 )
 
 /**
+ * Cards per feed page (KAN-191). The client asks for the next page when its stack runs low.
+ */
+const FEED_PAGE_SIZE = 30
+
+/**
  * Rank bonus for someone who already liked the viewer: a like back is an instant match.
  */
 const LIKED_YOU_BOOST = 8
@@ -222,17 +227,24 @@ function buildRankBoostExpression(today, likedMeIds) {
 }
 
 /**
- * Builds the feed aggregation (KAN-190): nearby candidates who pass the viewer's filters, accept
- * the viewer back (gender, age, move-in), clear the dealbreakers and are not blocked or swiped,
- * ranked by compatibility plus small activity bonuses with a stable tiebreak.
+ * Builds the feed aggregation (KAN-190, KAN-191): nearby candidates who pass the viewer's
+ * filters, accept the viewer back (gender, age, move-in), clear the dealbreakers and are not in
+ * `extraExcludedIds` (blocked, swiped, already in the stack), ranked by compatibility plus small
+ * activity bonuses with a stable tiebreak. Returns one page; photos are looked up for that page only.
  * @param currUser - Viewing user.
  * @param today - Reference date.
- * @param extraExcludedIds - More user ids to exclude (e.g. blocked users).
- * @param options - Extra ranking signals.
+ * @param extraExcludedIds - More user ids to exclude (blocked, swiped, already shown).
+ * @param options - Ranking signals and paging.
  * @param options.likedMeIds - Ids of people who already liked the viewer.
+ * @param options.pageSize - Cards per page; one extra row is fetched to tell if more remain.
  * @returns The aggregation pipeline.
  */
-function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], { likedMeIds = [] } = {}) {
+function buildFeedPipeline(
+    currUser,
+    today = new Date(),
+    extraExcludedIds = [],
+    { likedMeIds = [], pageSize = FEED_PAGE_SIZE } = {}
+) {
     const currUserId = currUser._id
     const point = userPoint(currUser)
     if (!point) return [{ $match: { _id: null } }]
@@ -254,6 +266,9 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], 
         {
             $geoNear: {
                 near: { type: 'Point', coordinates: [point.lng, point.lat] },
+                // Explicit key: databases that still have the old single-field geo index next to
+                // the compound one would otherwise reject $geoNear as ambiguous.
+                key: 'location',
                 distanceField: 'distanceMeters',
                 maxDistance: FEED_MAX_METERS,
                 spherical: true,
@@ -261,30 +276,10 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], 
             },
         },
         mutualMatchStage(currUser, Number.isFinite(viewerAge) ? viewerAge : null),
-        {
-            $lookup: {
-                from: 'matches',
-                let: { candidateId: '$_id' },
-                pipeline: [
-                    {
-                        $match: {
-                            $expr: {
-                                $and: [
-                                    { $eq: ['$from', currUserId] },
-                                    { $eq: ['$to', '$$candidateId'] },
-                                ],
-                            },
-                        },
-                    },
-                    { $limit: 1 },
-                ],
-                as: 'existingMatch',
-            },
-        },
-        { $match: { existingMatch: { $size: 0 } } },
         { $addFields: { compatibility: buildCompatibilityExpression(currUser) } },
         { $addFields: { score: { $add: ['$compatibility', buildRankBoostExpression(today, likedMeIds)] } } },
         { $sort: { score: -1, lastActiveAt: -1, _id: 1 } },
+        { $limit: pageSize + 1 },
         {
             $lookup: {
                 from: 'images',
@@ -298,7 +293,6 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], 
         },
         {
             $project: {
-                existingMatch: 0,
                 distanceMeters: 0,
                 compatibility: 0,
                 ...PRIVATE_FEED_FIELDS,
@@ -308,16 +302,17 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = [], 
 }
 
 /**
- * Shapes ranked candidates into the feed response keyed by email.
- * @param candidates - Aggregation results.
- * @returns Users, `[email, score]` pairs and sorted images.
+ * Shapes one page of ranked candidates into the feed response keyed by email.
+ * @param candidates - Aggregation results (up to one more than the page size).
+ * @param pageSize - Cards per page.
+ * @returns Users, `[email, score]` pairs, sorted images, and whether another page exists.
  */
-function formatFeedResponse(candidates) {
+function formatFeedResponse(candidates, pageSize = FEED_PAGE_SIZE) {
     const compatibleUsers = {}
     const scoring = []
     const images = {}
 
-    for (const candidate of candidates) {
+    for (const candidate of candidates.slice(0, pageSize)) {
         const { score, userImages, instagramBioChallenge, ...user } = candidate
         compatibleUsers[user.email] = {
             ...user,
@@ -327,11 +322,12 @@ function formatFeedResponse(candidates) {
         images[user.email] = sortImagesByOrder(userImages)
     }
 
-    return { compatibleUsers, scoring, images }
+    return { compatibleUsers, scoring, images, hasMore: candidates.length > pageSize }
 }
 
 module.exports = {
     EXCLUDED_USER_ID,
+    FEED_PAGE_SIZE,
     ageMatchFilter,
     buildFeedPipeline,
     verifiedMatchFilter,
