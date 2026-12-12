@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Profile photo routes: presigned and direct uploads, adding, reordering and deleting photos.
+ */
+
 const express = require('express');
 const multer = require('multer');
 const router = express.Router();
@@ -42,6 +46,11 @@ const upload = multer({
     },
 })
 
+/**
+ * Runs multer for one file field and maps its errors to 400/413 with a readable message.
+ * @param fieldName - Multipart field holding the file.
+ * @returns Express middleware.
+ */
 function multerSingle(fieldName) {
     return (req, res, next) => {
         upload.single(fieldName)(req, res, (err) => {

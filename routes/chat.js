@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Chat routes: direct messages between mutual matches, listing group chats,
+ * pagination, unread counts and read receipts, with a Redis-cached chats payload.
+ */
+
 const express = require('express')
 const router = express.Router()
 const createError = require('http-errors')
@@ -25,12 +30,23 @@ const { listProfileImages } = require('../helpers/syncProfileImages')
 const DEFAULT_MESSAGE_LIMIT = 25
 const MAX_MESSAGE_LIMIT = 100
 
+/**
+ * Parses a page size from the query string, clamped to 1..MAX_MESSAGE_LIMIT.
+ * @param rawLimit - Raw `limit` query value.
+ * @returns The page size, or DEFAULT_MESSAGE_LIMIT when it isn't a number.
+ */
 function parseMessageLimit(rawLimit) {
     const parsed = parseInt(rawLimit, 10)
     if (Number.isNaN(parsed)) return DEFAULT_MESSAGE_LIMIT
     return Math.min(Math.max(parsed, 1), MAX_MESSAGE_LIMIT)
 }
 
+/**
+ * Ids present in both lists, compared as strings, without duplicates.
+ * @param list1 - First id list (order is kept).
+ * @param list2 - Second id list.
+ * @returns The shared ids from list1.
+ */
 function getCommonElements(list1, list2) {
     const set2 = new Set(list2.map(String))
     const seen = new Set()
@@ -45,6 +61,11 @@ function getCommonElements(list1, list2) {
     return commonElements
 }
 
+/**
+ * Match query for person-to-person likes (not listing swipes).
+ * @param extra - Extra conditions to merge in.
+ * @returns The Mongo filter.
+ */
 function userMatchFilter(extra = {}) {
     return {
         isAMatch: true,
@@ -53,6 +74,11 @@ function userMatchFilter(extra = {}) {
     }
 }
 
+/**
+ * Ids of users who liked the current user and were liked back.
+ * @param currUserId - Current user id.
+ * @returns The mutual match ids.
+ */
 async function getMutualMatchIds(currUserId) {
     const yourMatches = await Match.find(
         userMatchFilter({ from: currUserId }),
@@ -69,6 +95,13 @@ async function getMutualMatchIds(currUserId) {
     return getCommonElements(yourMatchesSimplified, matchedWithYouSimplified)
 }
 
+/**
+ * Throws 403 unless the partner is a mutual match.
+ * @param currUserId - Current user id.
+ * @param partnerId - Other user id.
+ * @returns Resolves when they are matched.
+ * @throws {Forbidden} When they are not a mutual match.
+ */
 async function assertMutualMatch(currUserId, partnerId) {
     const mutualMatches = await getMutualMatchIds(currUserId)
     const isMutualMatch = mutualMatches.some((id) => id.equals(partnerId))
@@ -77,6 +110,14 @@ async function assertMutualMatch(currUserId, partnerId) {
     }
 }
 
+/**
+ * Loads a group conversation and checks the user is in it.
+ * @param conversationId - Conversation id.
+ * @param userId - User id.
+ * @returns The conversation.
+ * @throws {NotFound} When the conversation doesn't exist.
+ * @throws {Forbidden} When the user isn't a participant.
+ */
 async function assertConversationParticipant(conversationId, userId) {
     const conversation = await Conversation.findById(conversationId)
     if (!conversation) throw createError.NotFound('Conversation not found')
@@ -90,17 +131,15 @@ async function assertConversationParticipant(conversationId, userId) {
     return conversation
 }
 
-async function fetchDirectMessages(currUserId, partnerId, { before, limit }) {
-    const query = {
-        $or: [{ from: currUserId, to: partnerId }, { to: currUserId, from: partnerId }],
-        conversationId: { $exists: false },
-    }
-
-    if (before) {
-        query.date = { $lt: new Date(before) }
-    }
-
-    const messages = await Chat.find(query)
+/**
+ * Newest-first page of chat messages matching a query.
+ * @param query - Chat filter.
+ * @param page - `before` (ISO date cursor) and `limit`.
+ * @returns The messages and whether older ones exist.
+ */
+async function fetchMessagePage(query, { before, limit }) {
+    const pageQuery = before ? { ...query, date: { $lt: new Date(before) } } : query
+    const messages = await Chat.find(pageQuery)
         .sort({ date: -1 })
         .limit(limit + 1)
         .lean()
@@ -112,24 +151,40 @@ async function fetchDirectMessages(currUserId, partnerId, { before, limit }) {
     }
 }
 
-async function fetchGroupMessages(conversationId, { before, limit }) {
-    const query = { conversationId }
-    if (before) {
-        query.date = { $lt: new Date(before) }
-    }
-
-    const messages = await Chat.find(query)
-        .sort({ date: -1 })
-        .limit(limit + 1)
-        .lean()
-
-    const hasMore = messages.length > limit
-    return {
-        messages: hasMore ? messages.slice(0, limit) : messages,
-        hasMore,
-    }
+/**
+ * Newest-first page of the direct messages between two users.
+ * @param currUserId - Current user id.
+ * @param partnerId - Other user id.
+ * @param page - `before` cursor and `limit`.
+ * @returns The messages and whether older ones exist.
+ */
+function fetchDirectMessages(currUserId, partnerId, page) {
+    return fetchMessagePage(
+        {
+            $or: [{ from: currUserId, to: partnerId }, { to: currUserId, from: partnerId }],
+            conversationId: { $exists: false },
+        },
+        page
+    )
 }
 
+/**
+ * Newest-first page of a group conversation's messages.
+ * @param conversationId - Conversation id.
+ * @param page - `before` cursor and `limit`.
+ * @returns The messages and whether older ones exist.
+ */
+function fetchGroupMessages(conversationId, page) {
+    return fetchMessagePage({ conversationId }, page)
+}
+
+/**
+ * Counts direct messages from the partner newer than the last read time.
+ * @param currUserId - Current user id.
+ * @param partnerId - Other user id.
+ * @param lastReadAt - When the user last read this chat, if ever.
+ * @returns The unread count.
+ */
 async function countUnreadDirect(currUserId, partnerId, lastReadAt) {
     const query = {
         from: partnerId,
@@ -142,6 +197,12 @@ async function countUnreadDirect(currUserId, partnerId, lastReadAt) {
     return Chat.countDocuments(query)
 }
 
+/**
+ * Builds the chats screen payload: one entry per visible mutual match plus the user's group chats.
+ * @param currUserId - Current user id.
+ * @param messageLimit - Messages to include per chat.
+ * @returns The direct chats keyed by partner id and the group chats.
+ */
 async function buildChatsPayload(currUserId, messageLimit) {
     const mutualMatches = await getMutualMatchIds(currUserId)
     const blockedUserIds = new Set(await getBlockedUserIds(currUserId))
@@ -156,28 +217,23 @@ async function buildChatsPayload(currUserId, messageLimit) {
     }
 
     const messages = {}
-    for (let i = 0; i < visibleMatches.length; ++i) {
-        const id = visibleMatches[i]
+    for (const id of visibleMatches) {
         const { messages: sortedMessages, hasMore } = await fetchDirectMessages(
             currUserId,
             id,
             { limit: messageLimit }
         )
-        const user = await User.findOne({ _id: visibleMatches[i] })
-        const name = user?.name
-        const userImageArray = await listProfileImages(visibleMatches[i])
-        const pfp = userImageArray[0]?.image
-        const lastReadAt = lastReadByPartner[String(id)]
-        const unreadCount = await countUnreadDirect(currUserId, id, lastReadAt)
-        const hasUnread = unreadCount > 0
+        const user = await User.findOne({ _id: id })
+        const userImageArray = await listProfileImages(id)
+        const unreadCount = await countUnreadDirect(currUserId, id, lastReadByPartner[String(id)])
 
-        messages[visibleMatches[i]] = {
-            name,
+        messages[id] = {
+            name: user?.name,
             id,
-            pfp,
+            pfp: userImageArray[0]?.image,
             sortedMessages,
             hasMore,
-            hasUnread,
+            hasUnread: unreadCount > 0,
             unreadCount,
         }
     }

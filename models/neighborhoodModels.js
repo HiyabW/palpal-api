@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Neighborhood model: a neighborhood with its metro and map point.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 

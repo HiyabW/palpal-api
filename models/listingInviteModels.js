@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Listing invite model: an invitation to join a listing as a tenant.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

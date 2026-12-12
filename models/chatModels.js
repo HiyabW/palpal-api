@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Chat model: one direct or group chat message.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

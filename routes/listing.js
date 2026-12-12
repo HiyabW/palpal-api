@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Rooms listing routes: create/edit/publish listings, invites, tenants,
+ * seeker swipes on listings and the listings feed.
+ */
+
 const express = require('express')
 const router = express.Router()
 const createError = require('http-errors')
@@ -44,16 +49,33 @@ const {
     getBlockedUserIds,
 } = require('../helpers/moderation')
 
+/**
+ * Loads a listing or throws 404.
+ * @param listingId - Listing id.
+ * @returns The listing.
+ * @throws {NotFound} When it doesn't exist.
+ */
 async function findListingById(listingId) {
     const listing = await Listing.findById(listingId)
     if (!listing) throw createError.NotFound('Listing not found')
     return listing
 }
 
+/**
+ * Sends a listing in the standard `{ listing }` response shape.
+ * @param res - Express response.
+ * @param listing - Listing to send.
+ * @returns Nothing.
+ */
 function sendListing(res, listing) {
     res.send({ listing })
 }
 
+/**
+ * Normalises whichever invitee identifier the body carries (invitee, username, email or phone).
+ * @param body - Request body.
+ * @returns The normalised identifier, or null when none was given.
+ */
 function resolveInviteeInput(body) {
     if (body.invitee) return String(body.invitee).trim()
     if (body.username) return normalizeUsername(body.username)

@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Report model: a safety report against a user or a listing.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 

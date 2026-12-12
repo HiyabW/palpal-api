@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Safety routes: report and block people or listings, list and undo blocks.
+ */
+
 const express = require('express')
 const router = express.Router()
 const createError = require('http-errors')
@@ -14,6 +18,11 @@ const {
 } = require('../helpers/validationSchema')
 const { invalidateFeedCache, invalidateChatCache } = require('../helpers/redis')
 
+/**
+ * Clears a user's cached feed and chats so blocks take effect at once.
+ * @param userId - User id.
+ * @returns Resolves once both caches are cleared.
+ */
 async function invalidateViewerCaches(userId) {
     await Promise.all([
         invalidateFeedCache(String(userId)),

@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Vercel serverless entry. Loads the Express app and, if loading fails,
+ * answers every request with a 500 JSON body so the failure shows up in logs.
+ */
 require('../helpers/nodeCompat')
 
 let app

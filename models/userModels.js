@@ -1,3 +1,8 @@
+/**
+ * @fileoverview User model: account, onboarding answers, preferences, socials, verification
+ * and settings. Hashes passwords on save.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const bcrypt = require('bcryptjs')
@@ -287,6 +292,11 @@ UserSchema.index(
     { unique: true, sparse: true }
 )
 
+/**
+ * Whether a stored password is already a bcrypt hash.
+ * @param value - Stored password value.
+ * @returns True for a bcrypt hash.
+ */
 function isBcryptHash(value) {
     return typeof value === 'string' && /^\$2[aby]\$/.test(value)
 }
