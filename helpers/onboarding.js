@@ -23,6 +23,11 @@ function hasValue(field, value) {
     return true
 }
 
+/**
+ * Onboarding fields required for this user; Apple/Google sign-ups have no phone.
+ * @param {object} user
+ * @returns {string[]}
+ */
 function requiredFieldsFor(user) {
     const signedUpWithSso = Array.isArray(user.ssoAccounts) && user.ssoAccounts.length > 0
     return signedUpWithSso

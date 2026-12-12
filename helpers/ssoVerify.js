@@ -1,3 +1,6 @@
+/**
+ * @fileoverview Verifies Apple and Google ID tokens against their published JWKS (KAN-182).
+ */
 const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
 const createError = require('http-errors')
@@ -18,6 +21,11 @@ const PROVIDERS = {
 const JWKS_TTL_MS = 60 * 60 * 1000
 const jwksCache = new Map()
 
+/**
+ * Accepted token audiences for a provider, from its env var.
+ * @param {string} provider
+ * @returns {string[]}
+ */
 function audiencesFor(provider) {
     return String(process.env[PROVIDERS[provider].audienceEnv] || '')
         .split(',')
@@ -25,10 +33,19 @@ function audiencesFor(provider) {
         .filter(Boolean)
 }
 
+/**
+ * Whether a provider has at least one client ID configured.
+ * @param {string} provider
+ * @returns {boolean}
+ */
 function isProviderConfigured(provider) {
     return Boolean(PROVIDERS[provider]) && audiencesFor(provider).length > 0
 }
 
+/**
+ * Client IDs the web app needs, null for providers that are not set up.
+ * @returns {{ apple: { clientId: string } | null, google: { clientId: string } | null }}
+ */
 function publicSsoConfig() {
     const appleIds = audiencesFor('apple')
     const googleIds = audiencesFor('google')
@@ -38,6 +55,12 @@ function publicSsoConfig() {
     }
 }
 
+/**
+ * Fetches and caches a provider's signing keys.
+ * @param {string} provider
+ * @param {{ force?: boolean }} [options] force skips the cache
+ * @returns {Promise<object[]>} JWKs
+ */
 async function fetchJwks(provider, { force = false } = {}) {
     const cached = jwksCache.get(provider)
     if (!force && cached && cached.expiresAt > Date.now()) return cached.keys
@@ -48,6 +71,12 @@ async function fetchJwks(provider, { force = false } = {}) {
     return keys
 }
 
+/**
+ * Finds the signing key for a token, refetching once for rotated keys.
+ * @param {string} provider
+ * @param {string} kid key id from the token header
+ * @returns {Promise<import('crypto').KeyObject>}
+ */
 async function publicKeyFor(provider, kid) {
     let key = (await fetchJwks(provider)).find((entry) => entry.kid === kid)
     if (!key) key = (await fetchJwks(provider, { force: true })).find((entry) => entry.kid === kid)
@@ -55,6 +84,12 @@ async function publicKeyFor(provider, kid) {
     return crypto.createPublicKey({ key, format: 'jwk' })
 }
 
+/**
+ * Compares the token nonce with the client's raw nonce or its sha256.
+ * @param {string|undefined} tokenNonce
+ * @param {string} nonce
+ * @returns {boolean}
+ */
 function nonceMatches(tokenNonce, nonce) {
     if (!tokenNonce || !nonce) return false
     const hashed = crypto.createHash('sha256').update(nonce).digest('hex')
@@ -64,6 +99,10 @@ function nonceMatches(tokenNonce, nonce) {
 /**
  * Verify an Apple or Google ID token and return the account it proves.
  * Apple's native SDK puts sha256(nonce) in the token; the JS SDKs put the raw nonce.
+ * @param {'apple'|'google'} provider
+ * @param {string} idToken
+ * @param {string} nonce
+ * @returns {Promise<{ sub: string, email: string|null, emailVerified: boolean, name: string }>}
  */
 async function verifySsoIdToken(provider, idToken, nonce) {
     if (!isProviderConfigured(provider)) {
