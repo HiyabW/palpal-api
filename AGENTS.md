@@ -24,7 +24,6 @@ Always run the `padpal-cleanup`, `padpal-lint` and `padpal-test` skills (in `.cl
 
 Every file starts with a `@fileoverview` JSDoc block and every function has a JSDoc block with a description, `@param` and `@returns` (enforced by `padpal-lint`).
 
-Beyond those docblocks, 
-Add a comment only when the code cannot be understood without it — a non-obvious invariant, a workaround, or a constraint the names do not show.
+Beyond those docblocks, add a comment only when the code cannot be understood without it — a non-obvious invariant, a workaround, or a constraint the names do not show.
 
 Do not add comments that restate the code, narrate a change, or mark sections. Do not leave commented-out code. Prefer a clearer name or a smaller function over a comment.
