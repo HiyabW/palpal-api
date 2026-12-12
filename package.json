@@ -12,6 +12,7 @@
     "seed:chat": "node scripts/seed-chat-users.js",
     "seed:locations": "node scripts/seed-locations.js",
     "test": "NODE_ENV=test jest --runInBand --forceExit",
+    "test:ci": "NODE_ENV=test jest --runInBand --forceExit --coverage --coverageReporters=text-summary",
     "test:watch": "NODE_ENV=test jest --runInBand --watch",
     "lint": "eslint ."
   },
