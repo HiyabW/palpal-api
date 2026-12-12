@@ -236,6 +236,22 @@ describe('integration link readers', () => {
         await expect(readLetterboxd('https://letterboxd.com/film/dune/')).rejects.toThrow(/profile link/)
     })
 
+    test('Steam and Letterboxd accept a typed username and say when it does not exist', async () => {
+        const calls = fakeFetch([
+            ['steamcommunity.com/id/gaben/', respond(steamXml([['Control', 870780, '8.7']]))],
+            ['steamcommunity.com/profiles/76561197960434622/', respond(steamXml([['Control', 870780, '8.7']]))],
+            ['steamcommunity.com/id/nobody/', respond('<response><error>nope</error></response>')],
+            ['letterboxd.com/dave/rss/', respond(LETTERBOXD_RSS)],
+        ])
+        await expect(readSteam('@gaben')).resolves.toMatchObject({ title: 'Most played on Steam' })
+        await expect(readSteam('76561197960434622')).resolves.toMatchObject({ title: 'Most played on Steam' })
+        await expect(readSteam('nobody')).rejects.toThrow("We couldn't find @nobody on Steam")
+        await expect(readLetterboxd('@Dave')).resolves.toMatchObject({ url: 'https://letterboxd.com/dave/' })
+        await expect(readLetterboxd('ghost')).rejects.toThrow("We couldn't find @ghost on Letterboxd.")
+        expect(calls).toContain('https://steamcommunity.com/id/gaben/?xml=1')
+        expect(calls).toContain('https://steamcommunity.com/profiles/76561197960434622/?xml=1')
+    })
+
     test('Letterboxd follows boxd.it and rejects empty feeds', async () => {
         fakeFetch([
             ['boxd.it/abc', respond('', 302, 'https://letterboxd.com/empty/')],
@@ -464,5 +480,72 @@ describe('integration hub routes', () => {
             .put('/auth/integrations/strava')
             .send({ url: 'https://www.strava.com/athletes/1' })
             .expect(401)
+    })
+})
+
+describe('daily integration refresh', () => {
+    const { refreshStaleIntegrations, STALE_AFTER_MS } = require('../helpers/integrationRefresh')
+
+    beforeAll(async () => {
+        await startTestDb()
+    })
+
+    afterAll(async () => {
+        await stopTestDb()
+    })
+
+    beforeEach(async () => {
+        await clearDb()
+        delete process.env.CRON_SECRET
+    })
+
+    afterEach(() => {
+        setIntegrationFetch(null)
+    })
+
+    test('re-reads stale snapshots, keeps old data on failure, and skips fresh ones and Strava', async () => {
+        const now = new Date('2026-12-13T10:00:00Z')
+        const old = new Date(now.getTime() - STALE_AFTER_MS - 1000)
+        const fresh = new Date(now.getTime() - 1000)
+        const stale = await User.create({
+            email: 'stale@padpal.test',
+            username: 'stale',
+            password: 'Password123!',
+            integrations: [
+                { provider: 'steam', url: 'https://steamcommunity.com/id/gaben/', items: [], fetchedAt: old },
+                { provider: 'letterboxd', url: 'https://letterboxd.com/gone/', title: 'Recently watched', items: [{ id: 'x', title: 'Old film' }], fetchedAt: old },
+                { provider: 'strava', url: 'https://www.strava.com/athletes/1', fetchedAt: old },
+            ],
+        })
+        await User.create({
+            email: 'fresh@padpal.test',
+            username: 'fresh',
+            password: 'Password123!',
+            integrations: [{ provider: 'steam', url: 'https://steamcommunity.com/id/other/', items: [], fetchedAt: fresh }],
+        })
+        const calls = fakeFetch([['steamcommunity.com/id/gaben/', respond(steamXml([['Control', 870780, '8.7']]))]])
+
+        const result = await refreshStaleIntegrations({ now })
+
+        expect(result).toEqual({ refreshed: 1, failed: 1 })
+        expect(calls.some((url) => url.includes('/id/other/'))).toBe(false)
+        const saved = await User.findById(stale._id).lean()
+        const byProvider = Object.fromEntries(saved.integrations.map((entry) => [entry.provider, entry]))
+        expect(byProvider.steam.items.map((item) => item.title)).toEqual(['Control'])
+        expect(byProvider.steam.fetchedAt).toEqual(now)
+        expect(byProvider.letterboxd.items.map((item) => item.title)).toEqual(['Old film'])
+        expect(byProvider.letterboxd.fetchedAt).toEqual(now)
+        expect(byProvider.strava.fetchedAt).toEqual(old)
+    })
+
+    test('the cron route refuses calls without the Vercel cron secret', async () => {
+        await request(app).get('/cron/refreshIntegrations').expect(401)
+        process.env.CRON_SECRET = 'test-secret'
+        await request(app).get('/cron/refreshIntegrations').set('Authorization', 'Bearer wrong').expect(401)
+        const ok = await request(app)
+            .get('/cron/refreshIntegrations')
+            .set('Authorization', 'Bearer test-secret')
+            .expect(200)
+        expect(ok.body).toEqual({ refreshed: 0, failed: 0 })
     })
 })

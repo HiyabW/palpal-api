@@ -50,12 +50,28 @@ function hoursLabel(raw) {
 }
 
 /**
- * Steam profile URL for a pasted link.
- * @param raw - Pasted link.
+ * A typed username rather than a link, like `heyab` or `@heyab`.
+ * @param raw - What the user typed.
+ * @returns The username without `@`, or null when it looks like a link.
+ */
+function bareHandle(raw) {
+    const text = String(raw ?? '').trim().replace(/^@/, '')
+    return /^[A-Za-z0-9_-]{2,32}$/.test(text) ? text : null
+}
+
+/**
+ * Steam profile URL for a pasted link, a custom URL name, or a 17-digit Steam ID.
+ * @param raw - Pasted link or username.
  * @returns The canonical profile URL.
  * @throws {import('http-errors').HttpError} 400 when it isn't a Steam profile link.
  */
 function steamProfileUrl(raw) {
+    const handle = bareHandle(raw)
+    if (handle) {
+        return /^\d{17}$/.test(handle)
+            ? `https://steamcommunity.com/profiles/${handle}/`
+            : `https://steamcommunity.com/id/${handle}/`
+    }
     const url = pastedUrl(raw, STEAM_HOSTS, 'Paste your Steam profile link from steamcommunity.com.')
     const match = url.pathname.match(/^\/(id|profiles)\/([^/]+)\/?/)
     if (!match) throw badRequest('Paste your Steam profile link, like steamcommunity.com/id/you.')
@@ -71,7 +87,7 @@ function steamProfileUrl(raw) {
 
 /**
  * Reads a public Steam profile's most played games from its profile XML.
- * @param raw - Pasted profile link.
+ * @param raw - Profile link or username.
  * @returns The card snapshot.
  * @throws {import('http-errors').HttpError} 400 for private or empty profiles.
  */
@@ -79,7 +95,11 @@ async function readSteam(raw) {
     const profileUrl = steamProfileUrl(raw)
     const { body } = await fetchText(`${profileUrl}?xml=1`, STEAM_HOSTS, 'application/xml')
     if (/<error>/i.test(body) || !/<profile>/i.test(body)) {
-        throw badRequest("We couldn't find that Steam profile.")
+        throw badRequest(
+            bareHandle(raw)
+                ? `We couldn't find @${bareHandle(raw)} on Steam. Use the name at the end of your Steam profile link (steamcommunity.com/id/…).`
+                : "We couldn't find that Steam profile."
+        )
     }
     if (decodeText(tagText(body, 'privacyState')) !== 'public') {
         throw badRequest(
@@ -253,12 +273,14 @@ async function readAppleMusic(raw) {
 }
 
 /**
- * Letterboxd username for a pasted link (boxd.it short links are followed).
- * @param raw - Pasted link.
+ * Letterboxd username for a typed username or a pasted link (boxd.it short links are followed).
+ * @param raw - Username or pasted link.
  * @returns The lowercase username.
  * @throws {import('http-errors').HttpError} 400 for other links.
  */
 async function letterboxdUser(raw) {
+    const handle = bareHandle(raw)
+    if (handle && /^[A-Za-z0-9_]{2,15}$/.test(handle)) return handle.toLowerCase()
     let url = pastedUrl(raw, LETTERBOXD_SHORT_HOSTS, 'Paste your Letterboxd profile link.')
     if (url.hostname === 'boxd.it') {
         url = await resolveShortLink(url.toString(), ['boxd.it'], LETTERBOXD_HOSTS)
@@ -283,13 +305,20 @@ function stars(raw) {
 
 /**
  * Reads a Letterboxd member's latest films from their RSS feed.
- * @param raw - Pasted profile link.
+ * @param raw - Profile link or username.
  * @returns The card snapshot.
  * @throws {import('http-errors').HttpError} 400 when the profile has no public films.
  */
 async function readLetterboxd(raw) {
     const user = await letterboxdUser(raw)
-    const { body } = await fetchText(`https://letterboxd.com/${user}/rss/`, LETTERBOXD_HOSTS, 'application/rss+xml')
+    let body
+    try {
+        const response = await fetchText(`https://letterboxd.com/${user}/rss/`, LETTERBOXD_HOSTS, 'application/rss+xml')
+        body = response.body
+    } catch (error) {
+        if (error.upstreamStatus === 404) throw badRequest(`We couldn't find @${user} on Letterboxd.`)
+        throw error
+    }
     const seen = new Set()
     const items = []
     for (const chunk of body.match(/<item>[\s\S]*?<\/item>/g) || []) {
