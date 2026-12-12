@@ -58,7 +58,7 @@ describe('Pinterest board snapshot', () => {
         setPinterestBoardFetch(null)
     })
 
-    test('saves the latest ten public pins and returns them on the profile', async () => {
+    test('saves the latest five public pins and returns them on the profile', async () => {
         const user = await registerAndLogin(app)
         const calls = []
         const pins = Array.from({ length: 12 }, (_, index) =>
@@ -87,7 +87,7 @@ describe('Pinterest board snapshot', () => {
         )
         expect(res.body.user.pinterestBoard.name).toBe('Roommate mood')
         expect(res.body.user.pinterestBoard.owner).toBe('padpal')
-        expect(res.body.user.pinterestBoard.pins).toHaveLength(10)
+        expect(res.body.user.pinterestBoard.pins).toHaveLength(5)
         expect(res.body.user.pinterestBoard.pins[0]).toEqual({
             id: '424605071136961000',
             imageUrl: 'https://i.pinimg.com/236x/424605071136961000.jpg',
@@ -96,7 +96,7 @@ describe('Pinterest board snapshot', () => {
         })
 
         const saved = await User.findById(user.id)
-        expect(saved.pinterestBoard.pins).toHaveLength(10)
+        expect(saved.pinterestBoard.pins).toHaveLength(5)
         expect(saved.pinterestBoard.fetchedAt).toBeInstanceOf(Date)
 
         const loaded = await request(app)
@@ -104,7 +104,7 @@ describe('Pinterest board snapshot', () => {
             .set(authHeader(user.accessToken))
             .send({})
             .expect(200)
-        expect(loaded.body.user.pinterestBoard.pins).toHaveLength(10)
+        expect(loaded.body.user.pinterestBoard.pins).toHaveLength(5)
 
         const feed = formatFeedResponse([
             {
