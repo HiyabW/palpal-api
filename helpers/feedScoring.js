@@ -390,6 +390,27 @@ function verifiedMatchFilter(currUser) {
 }
 
 /**
+ * Account and contact fields other people's feeds must never receive (KAN-186).
+ * Aggregations ignore select:false, so they are excluded here explicitly.
+ */
+const PRIVATE_FEED_FIELDS = Object.fromEntries(
+    [
+        'password',
+        'phone',
+        'phoneVerifiedAt',
+        'pendingEmail',
+        'emailChangeTokenHash',
+        'emailChangeExpiresAt',
+        'instagramBioChallenge',
+        'identityVerifiedAt',
+        'verifiedOnly',
+        'theme',
+        'lastActiveAt',
+        'location',
+    ].map((field) => [field, 0])
+)
+
+/**
  * Builds the feed aggregation: nearby candidates passing the hard filters (gender, move-in,
  * age, verification, not blocked or already swiped), with images, ranked by score.
  * @param currUser - Viewing user.
@@ -503,6 +524,7 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
                 existingMatch: 0,
                 userAge: 0,
                 distanceMeters: 0,
+                ...PRIVATE_FEED_FIELDS,
             },
         },
     ]
