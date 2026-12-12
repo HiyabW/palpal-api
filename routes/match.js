@@ -12,7 +12,7 @@ const {
     getListingMatchSchema,
 } = require('../helpers/validationSchema')
 const { invalidateFeedCache, invalidateChatCache } = require('../helpers/redis')
-const { emitToUser } = require('../helpers/socket')
+const { emitToUser } = require('../helpers/realtime')
 const {
     assertCanActAsLiveTenant,
     assertSeekerAccess,
@@ -32,8 +32,10 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
 
     if (!reverseMatch) return
 
-    emitToUser(fromUserId, 'match_created', { matchedUserId: String(toUserId) })
-    emitToUser(toUserId, 'match_created', { matchedUserId: String(fromUserId) })
+    await Promise.all([
+        emitToUser(fromUserId, 'match_created', { matchedUserId: String(toUserId) }),
+        emitToUser(toUserId, 'match_created', { matchedUserId: String(fromUserId) }),
+    ])
 
     await invalidateChatCache(String(fromUserId))
     await invalidateChatCache(String(toUserId))

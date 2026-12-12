@@ -6,7 +6,6 @@ const createError = require('http-errors')
 require('dotenv').config()
 const { ensureMongo } = require('./helpers/initMongoDb')
 const { verifyAccessToken } = require('./helpers/jwtHelper')
-const { initSocket } = require('./helpers/socket')
 const cors = require('cors')
 const cookieParser = require('cookie-parser')
 
@@ -142,11 +141,6 @@ app.use((err, req, res, next) => {
 })
 
 const server = http.createServer(app)
-
-// Socket.io needs a long-lived Node process. Skip on Vercel serverless.
-if (!process.env.VERCEL) {
-    initSocket(server, corsOptions)
-}
 
 if (require.main === module) {
     const PORT = process.env.PORT || 3007

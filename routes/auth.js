@@ -18,6 +18,7 @@ const {
     socialHandleSchema,
 } = require('../helpers/validationSchema')
 const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
+const { createSubscriberTokenRequest } = require('../helpers/realtime')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const {
     REQUIRED_SIGNUP_PROMPT_ID,
@@ -96,6 +97,13 @@ router.get(
         res.send({ available: !taken, username: normalizedUsername })
     })
 )
+
+router.get('/realtimeToken', verifyAccessToken, asyncHandler(async (req, res) => {
+    const tokenRequest = await createSubscriberTokenRequest(req.user._id)
+    if (!tokenRequest) throw createError.ServiceUnavailable('Realtime is not configured')
+    res.set('Cache-Control', 'no-store')
+    res.send(tokenRequest)
+}))
 
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select('-password')
