@@ -45,7 +45,8 @@ router.post('/', validate(feedPageSchema), asyncHandler(async (req, res) => {
     const userId = String(req.user._id)
     const exclude = req.body?.exclude || []
     const isFirstPage = exclude.length === 0
-    const cached = isFirstPage ? await getCachedFeed(userId) : null
+    // Pull to refresh sends `refresh` to skip the cached copy; the fresh page still repopulates it.
+    const cached = isFirstPage && !req.body?.refresh ? await getCachedFeed(userId) : null
 
     if (cached) {
         return res.send(cached)

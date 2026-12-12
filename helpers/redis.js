@@ -261,6 +261,29 @@ async function invalidateChatCache(userId) {
     }
 }
 
+/**
+ * Whether caching is configured for this process.
+ * @returns True when REDIS_URL is set.
+ */
+function isRedisConfigured() {
+    return Boolean(process.env.REDIS_URL)
+}
+
+/**
+ * Closes the shared client so short-lived scripts can exit.
+ * @returns Resolves once the connection is closed.
+ */
+async function closeRedis() {
+    if (!client) return
+    const closing = client
+    client = null
+    try {
+        await closing.quit()
+    } catch {
+        closing.disconnect()
+    }
+}
+
 module.exports = {
     FEED_CACHE_TTL_SECONDS,
     CHAT_CACHE_TTL_SECONDS,
@@ -274,4 +297,6 @@ module.exports = {
     getCachedChats,
     setCachedChats,
     invalidateChatCache,
+    isRedisConfigured,
+    closeRedis,
 }

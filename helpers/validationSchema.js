@@ -165,6 +165,7 @@ const FEED_EXCLUDE_MAX = 100
 
 const feedPageSchema = Joi.object({
     exclude: Joi.array().items(objectIdString).max(FEED_EXCLUDE_MAX).optional(),
+    refresh: Joi.boolean().optional(),
 })
 
 const saveListingSwipeSchema = Joi.object({
