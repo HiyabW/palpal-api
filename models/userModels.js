@@ -33,6 +33,19 @@ const UserSchema = new Schema({
         type: String,
         required: true
     },
+    ssoAccounts: {
+        type: [
+            {
+                _id: false,
+                provider: { type: String, enum: ['apple', 'google'], required: true },
+                sub: { type: String, required: true },
+                email: { type: String, required: false },
+                linkedAt: { type: Date, required: false },
+            },
+        ],
+        default: undefined,
+        select: false,
+    },
     phone: {
         type: String,
         required: false
@@ -279,6 +292,10 @@ const UserSchema = new Schema({
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
 UserSchema.index({ location: '2dsphere' })
+UserSchema.index(
+    { 'ssoAccounts.provider': 1, 'ssoAccounts.sub': 1 },
+    { unique: true, partialFilterExpression: { 'ssoAccounts.sub': { $exists: true } } }
+)
 UserSchema.index(
     { 'socialConnections.instagram.providerUserId': 1 },
     { unique: true, sparse: true }

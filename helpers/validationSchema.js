@@ -28,6 +28,13 @@ const loginSchema = Joi.object({
     email: Joi.string().email().lowercase().optional(),
 }).or('login', 'email')
 
+const ssoSignInSchema = Joi.object({
+    provider: Joi.string().valid('apple', 'google').required(),
+    idToken: Joi.string().max(8192).required(),
+    nonce: Joi.string().min(16).max(128).required(),
+    name: Joi.string().trim().max(100).allow('').optional(),
+})
+
 const phoneSendCodeSchema = Joi.object({
     phone: Joi.string().trim().min(7).required(),
 })
@@ -202,6 +209,7 @@ const socialHandleSchema = Joi.object({
 module.exports = {
     registerSchema,
     loginSchema,
+    ssoSignInSchema,
     phoneSendCodeSchema,
     phoneVerifyCodeSchema,
     surveySchema,

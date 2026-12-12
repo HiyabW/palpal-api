@@ -41,6 +41,18 @@ function hasValue(value) {
 }
 
 /**
+ * Onboarding fields required for this user; Apple/Google sign-ups have no phone.
+ * @param user - User document or plain object.
+ * @returns Required field names.
+ */
+function requiredFieldsFor(user) {
+    const signedUpWithSso = Array.isArray(user.ssoAccounts) && user.ssoAccounts.length > 0
+    return signedUpWithSso
+        ? SLIM_REQUIRED_FIELDS.filter((field) => field !== 'phone')
+        : SLIM_REQUIRED_FIELDS
+}
+
+/**
  * Whether a user has filled every required field and answered the required prompt.
  * @param user - User document or plain object.
  * @returns True when onboarding is complete.
@@ -48,7 +60,7 @@ function hasValue(value) {
 function hasSlimOnboardingComplete(user) {
     if (!user) return false
     return (
-        SLIM_REQUIRED_FIELDS.every((field) => hasValue(user[field])) &&
+        requiredFieldsFor(user).every((field) => hasValue(user[field])) &&
         hasRequiredSignupPrompt(user)
     )
 }
