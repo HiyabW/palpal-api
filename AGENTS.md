@@ -16,8 +16,15 @@ Express + Socket.io API (CommonJS) for roommate matching. MongoDB via Mongoose, 
 - Do not commit `.env` or secrets. Copy new env vars into `.env.example` with placeholders only.
 - Do not add dependencies, scripts, or docs the change does not need.
 
+## Before every PR
+
+Always run the `padpal-cleanup`, `padpal-lint` and `padpal-test` skills (in `.claude/skills/`) on the code you changed, in that order, then make sure `npm run lint` and `npm test` pass. Commit what they produce in the same PR. Branches are `feature/KAN-XXX-short-kebab-title` off `padpal-v2`, and PRs target `padpal-v2` with the template in the frontend repo's `WORKFLOW.md`.
+
 ## Comments
 
+Every file starts with a `@fileoverview` JSDoc block and every function has a JSDoc block with a description, `@param` and `@returns` (enforced by `padpal-lint`).
+
+Beyond those docblocks, 
 Add a comment only when the code cannot be understood without it — a non-obvious invariant, a workaround, or a constraint the names do not show.
 
 Do not add comments that restate the code, narrate a change, or mark sections. Do not leave commented-out code. Prefer a clearer name or a smaller function over a comment.
