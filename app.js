@@ -25,6 +25,7 @@ const listingRoute = require('./routes/listing')
 const moderationRoute = require('./routes/moderation')
 const locationRoute = require('./routes/locations')
 const { apiLimiter } = require('./helpers/rateLimit')
+const { appleAppSiteAssociation } = require('./helpers/appleAppSiteAssociation')
 
 const BODY_LIMIT = '1mb'
 const MONGO_STATES = { 1: 'up', 2: 'connecting' }
@@ -75,6 +76,12 @@ app.get('/health', (req, res) => {
         redisConfigured: Boolean(process.env.REDIS_URL),
         vercel: Boolean(process.env.VERCEL),
     })
+})
+
+app.get('/.well-known/apple-app-site-association', (req, res, next) => {
+    const document = appleAppSiteAssociation()
+    if (!document) return next(createError.NotFound())
+    res.json(document)
 })
 
 if (!process.env.VERCEL) {
