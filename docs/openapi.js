@@ -171,6 +171,64 @@ const spec = {
                 },
             },
         },
+        '/auth/integrations/config': {
+            get: {
+                tags: ['Auth'],
+                summary: 'Integration hub apps',
+                description:
+                    'Apps the integration hub offers, in hub order. Apple Music is listed only when APPLE_MUSIC_ENABLED is on.',
+                responses: {
+                    200: json({
+                        type: 'object',
+                        properties: { providers: { type: 'array', items: { type: 'string' } } },
+                    }),
+                },
+            },
+        },
+        '/auth/integrations/{provider}': {
+            put: {
+                tags: ['Auth'],
+                summary: 'Connect a hub app from a public link',
+                description: [
+                    'Reads a pasted public link and saves a snapshot on the card: steam (profile, most played games),',
+                    'spotify and appleMusic (playlist, album, artist or song), letterboxd (profile, latest films),',
+                    'goodreads (profile, favorite books), youtube (video or playlist) or strava (profile link only).',
+                    'A card shows at most 2 apps, the Pinterest board included; replacing an app does not count twice.',
+                ].join(' '),
+                security: bearerOrCookie,
+                parameters: [{ name: 'provider', in: 'path', required: true, schema: { type: 'string' } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['url'],
+                                properties: { url: { type: 'string', maxLength: 500 } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: json({ type: 'object', properties: { user: { $ref: '#/components/schemas/User' } } }),
+                    400: errorResponse('The link is invalid, private or unreadable'),
+                    401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('App is not in the hub'),
+                    409: errorResponse('The card already shows 2 apps'),
+                },
+            },
+            delete: {
+                tags: ['Auth'],
+                summary: 'Remove a hub app from the card',
+                security: bearerOrCookie,
+                parameters: [{ name: 'provider', in: 'path', required: true, schema: { type: 'string' } }],
+                responses: {
+                    200: json({ type: 'object', properties: { user: { $ref: '#/components/schemas/User' } } }),
+                    401: errorResponse('Missing or invalid access token'),
+                    404: errorResponse('App is not in the hub'),
+                },
+            },
+        },
         '/auth/profile': {
             patch: {
                 tags: ['Auth'],
