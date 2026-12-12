@@ -91,14 +91,59 @@ describe('KAN-182 Sign in with Apple and Google', () => {
         expect(await User.countDocuments()).toBe(1)
     })
 
-    test('links an existing account with the same verified email', async () => {
+    test('never duplicates or takes over a password account with the same email', async () => {
         const existing = await User.create({ email: 'sam@example.com', password: 'secret', phone: '5555550100' })
-        const res = await signIn({ idToken: idToken() })
-        expect(res.body).toMatchObject({ id: String(existing._id), created: false })
+        for (const overrides of [{}, { email_verified: false }]) {
+            const res = await signIn({ idToken: idToken(overrides) })
+            expect(res.status).toBe(409)
+            expect(res.body.error.code).toBe('SSO_ACCOUNT_EXISTS')
+            expect(res.headers['set-cookie']).toBeUndefined()
+        }
+        expect(await User.countDocuments()).toBe(1)
+        const after = await User.findById(existing._id).select('+ssoAccounts')
+        expect(after.ssoAccounts).toBeUndefined()
     })
 
-    test('does not link on an unverified email', async () => {
-        await User.create({ email: 'sam@example.com', password: 'secret' })
+    test('password log-in then link connects Google to the existing account', async () => {
+        const existing = await User.create({ email: 'sam@example.com', password: 'secret', phone: '5555550100' })
+        const token = await signAccessToken(String(existing._id))
+        const link = await request(app)
+            .post('/auth/sso/link')
+            .set(authHeader(token))
+            .send({ provider: 'google', idToken: idToken(), nonce: NONCE })
+        expect(link.status).toBe(200)
+        expect(link.body).toEqual({ linked: true })
+
+        const res = await signIn({ idToken: idToken() })
+        expect(res.status).toBe(200)
+        expect(res.body).toMatchObject({ id: String(existing._id), created: false })
+        expect(await User.countDocuments()).toBe(1)
+    })
+
+    test('link refuses an identity already connected to another account', async () => {
+        await signIn({ idToken: idToken() })
+        const other = await User.create({ email: 'other@example.com', password: 'secret' })
+        const res = await request(app)
+            .post('/auth/sso/link')
+            .set(authHeader(await signAccessToken(String(other._id))))
+            .send({ provider: 'google', idToken: idToken(), nonce: NONCE })
+        expect(res.status).toBe(409)
+    })
+
+    test('link requires a signed-in user', async () => {
+        const res = await request(app)
+            .post('/auth/sso/link')
+            .send({ provider: 'google', idToken: idToken(), nonce: NONCE })
+        expect(res.status).toBe(401)
+    })
+
+    test('a second verified provider links to an SSO account with the same email', async () => {
+        const first = await signIn({ idToken: idToken() })
+        const res = await signIn({ idToken: idToken({ sub: 'google-sub-2' }) })
+        expect(res.body).toMatchObject({ id: first.body.id, created: false })
+    })
+
+    test('an unverified email never claims a real address on a new account', async () => {
         const res = await signIn({ idToken: idToken({ email_verified: false }) })
         expect(res.body.created).toBe(true)
         const user = await User.findById(res.body.id)

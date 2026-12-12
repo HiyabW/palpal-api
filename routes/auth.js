@@ -75,7 +75,7 @@ const {
 } = require('../helpers/socialOAuth')
 const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
 const { connectIntegration, hubProviders, removeIntegration } = require('../helpers/integrations')
-const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
+const { findOrCreateSsoUser, linkSsoToUser } = require('../helpers/ssoAccount')
 const { markActive } = require('../helpers/activity')
 const { signupPrefill } = require('../helpers/signupPrefill')
 const { EVENTS, publicAnalyticsConfig, track } = require('../helpers/analytics')
@@ -323,6 +323,12 @@ router.post('/sso', authLimiter, validate(ssoSignInSchema), asyncHandler(async (
         created,
         ...nativeTokenFields(req, { accessToken, refreshToken }),
     })
+}))
+
+router.post('/sso/link', verifyAccessToken, authLimiter, validate(ssoSignInSchema), asyncHandler(async (req, res) => {
+    const { provider, idToken, nonce } = req.body
+    const identity = await verifySsoIdToken(provider, idToken, nonce)
+    res.send(await linkSsoToUser(req.user._id, provider, identity))
 }))
 
 router.post('/prefill', verifyAccessToken, asyncHandler(async (req, res) => {
