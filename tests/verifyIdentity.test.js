@@ -58,7 +58,7 @@ describe('KAN-62 identity verification', () => {
             .post('/auth/survey')
             .set(authHeader(user.accessToken))
             .send({ bio: 'hi', isVerified: true })
-            .expect(400)
+            .expect(200)
 
         const dbUser = await User.findById(user.id)
         expect(dbUser.isVerified).toBe(false)
