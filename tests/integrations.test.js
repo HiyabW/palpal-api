@@ -1,6 +1,6 @@
 /**
  * @fileoverview Integration hub (KAN-200): link readers for each app, the config endpoint, the
- * two-apps-per-card limit (Pinterest included), and connecting and removing apps.
+ * apps-per-card limit (Pinterest included), and connecting and removing apps.
  */
 
 const request = require('supertest')
@@ -8,6 +8,7 @@ const { app } = require('../app')
 const User = require('../models/userModels')
 const { setIntegrationFetch } = require('../helpers/integrationHttp')
 const { setPinterestBoardFetch } = require('../helpers/pinterestBoard')
+const { MAX_CARD_INTEGRATIONS } = require('../helpers/integrations')
 const {
     readAppleMusic,
     readGoodreads,
@@ -456,6 +457,12 @@ describe('integration hub routes', () => {
             .send({ url: 'https://www.strava.com/athletes/1' })
             .expect(200)
 
+        const fillers = ['letterboxd', 'goodreads', 'spotify'].slice(0, MAX_CARD_INTEGRATIONS - 2)
+        await User.updateOne(
+            { _id: user.id },
+            { $push: { integrations: { $each: fillers.map((provider) => ({ provider, url: `https://example.com/${provider}` })) } } }
+        )
+
         const full = await request(app)
             .put('/auth/integrations/youtube')
             .set(authHeader(user.accessToken))
@@ -468,13 +475,13 @@ describe('integration hub routes', () => {
             .set(authHeader(user.accessToken))
             .send({ pinterestBoardUrl: 'https://www.pinterest.com/padpal/memes/' })
             .expect(409)
-        expect(pinterest.body.error.message).toMatch(/2 apps/)
+        expect(pinterest.body.error.message).toMatch(new RegExp(`${MAX_CARD_INTEGRATIONS} apps`))
 
         const removed = await request(app)
             .delete('/auth/integrations/strava')
             .set(authHeader(user.accessToken))
             .expect(200)
-        expect(removed.body.user.integrations.map((entry) => entry.provider)).toEqual(['steam'])
+        expect(removed.body.user.integrations.map((entry) => entry.provider)).toEqual(['steam', ...fillers])
 
         const saved = await User.findById(user.id)
         expect(saved.integrations[0].fetchedAt).toBeInstanceOf(Date)
@@ -491,14 +498,19 @@ describe('integration hub routes', () => {
         const user = await registerAndLogin(app)
         await User.updateOne(
             { _id: user.id },
-            { pinterestBoard: { url: 'https://www.pinterest.com/a/b/', pins: [] }, integrations: [{ provider: 'strava', url: 'https://www.strava.com/athletes/1' }] }
+            {
+                pinterestBoard: { url: 'https://www.pinterest.com/a/b/', pins: [] },
+                integrations: ['strava', 'letterboxd', 'goodreads']
+                    .slice(0, MAX_CARD_INTEGRATIONS - 1)
+                    .map((provider) => ({ provider, url: `https://example.com/${provider}` })),
+            }
         )
         const res = await request(app)
             .put('/auth/integrations/steam')
             .set(authHeader(user.accessToken))
             .send({ url: 'https://steamcommunity.com/id/gaben' })
             .expect(409)
-        expect(res.body.error.message).toMatch(/2 apps/)
+        expect(res.body.error.message).toMatch(new RegExp(`${MAX_CARD_INTEGRATIONS} apps`))
     })
 
     test('rejects unknown apps, flagged-off Apple Music, bad links and signed-out callers', async () => {
