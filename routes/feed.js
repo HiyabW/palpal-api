@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Feed routes: the ranked roommate feed and a single candidate's public profile.
+ */
+
 const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')

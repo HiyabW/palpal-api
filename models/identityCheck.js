@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Identity check models: one Stripe Identity session per user, plus a shared
+ * budget counter that caps how many checks are started.
+ */
+
 const mongoose = require('mongoose')
 
 const IdentityBudgetSchema = new mongoose.Schema({

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Auth and account routes: register/login/refresh/logout, onboarding survey,
+ * profile edits, phone/email/identity/social verification, settings and account deletion.
+ */
+
 const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
@@ -69,6 +74,11 @@ const {
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
+/**
+ * Stamps the user's lastActiveAt with the current time.
+ * @param userId - User id.
+ * @returns Resolves once saved.
+ */
 async function touchLastActive(userId) {
     await User.updateOne({ _id: userId }, { $set: { lastActiveAt: new Date() } })
 }

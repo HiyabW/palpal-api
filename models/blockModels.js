@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Block model: a user blocking another user or a listing.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 

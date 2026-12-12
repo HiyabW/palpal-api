@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Express app: middleware, health and API docs endpoints, route mounting and the
+ * JSON error handler. Exported for Vercel (default), api/index.js and tests.
+ */
 require('./helpers/nodeCompat')
 const express = require('express')
 const http = require('http')
@@ -22,6 +26,9 @@ const moderationRoute = require('./routes/moderation')
 const locationRoute = require('./routes/locations')
 const { apiLimiter } = require('./helpers/rateLimit')
 
+const BODY_LIMIT = '1mb'
+const MONGO_STATES = { 1: 'up', 2: 'connecting' }
+
 const app = express()
 // Vercel / reverse proxies set X-Forwarded-For; required by express-rate-limit.
 app.set('trust proxy', 1)
@@ -38,14 +45,21 @@ app.use(cookieParser())
 // Stripe signs the raw request bytes. Skip JSON parsing on this path.
 const stripeWebhookPath = '/auth/stripe/webhook'
 app.use(stripeWebhookPath, express.raw({ type: 'application/json' }))
-app.use((req, res, next) => {
-    if (req.path === stripeWebhookPath) return next()
-    return express.json({ limit: '1mb' })(req, res, next)
-})
-app.use((req, res, next) => {
-    if (req.path === stripeWebhookPath) return next()
-    return express.urlencoded({ limit: '1mb', extended: true })(req, res, next)
-})
+
+/**
+ * Wraps a body parser so it skips the Stripe webhook, which needs the raw body.
+ * @param parser - Express body-parser middleware.
+ * @returns Middleware that runs the parser on every other path.
+ */
+function unlessStripeWebhook(parser) {
+    return (req, res, next) => {
+        if (req.path === stripeWebhookPath) return next()
+        return parser(req, res, next)
+    }
+}
+
+app.use(unlessStripeWebhook(express.json({ limit: BODY_LIMIT })))
+app.use(unlessStripeWebhook(express.urlencoded({ limit: BODY_LIMIT, extended: true })))
 
 // Register before express.static so an empty dist/index.html cannot shadow the health check.
 app.get('/', (req, res) => {
@@ -53,9 +67,7 @@ app.get('/', (req, res) => {
 })
 
 app.get('/health', (req, res) => {
-    const mongoState = mongoose.connection.readyState
-    const mongo =
-        mongoState === 1 ? 'up' : mongoState === 2 ? 'connecting' : 'down'
+    const mongo = MONGO_STATES[mongoose.connection.readyState] || 'down'
     const ok = mongo === 'up' || process.env.NODE_ENV === 'test'
     res.status(ok ? 200 : 503).json({
         status: ok ? 'ok' : 'degraded',
@@ -115,7 +127,7 @@ app.use('/images', apiLimiter, verifyAccessToken, imageRoute)
 app.use('/listings', apiLimiter, verifyAccessToken, listingRoute)
 app.use('/moderation', apiLimiter, verifyAccessToken, moderationRoute)
 
-app.use(async (req, res, next) => {
+app.use((req, res, next) => {
     next(createError.NotFound('This route does not exist'))
 })
 

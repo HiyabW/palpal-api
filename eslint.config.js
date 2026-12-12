@@ -6,7 +6,7 @@ const js = require('@eslint/js')
 const jsdoc = require('eslint-plugin-jsdoc')
 const globals = require('globals')
 
-const DOCUMENTED = ['helpers/**/*.js']
+const DOCUMENTED = ['helpers/**/*.js', 'routes/**/*.js', 'models/**/*.js', 'api/**/*.js', 'app.js']
 
 const strictJsdocRules = {
     'jsdoc/require-file-overview': 'error',
