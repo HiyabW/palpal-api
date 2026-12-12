@@ -179,6 +179,7 @@ app.use((err, req, res, _next) => {
         error: {
             status,
             message,
+            ...(status < 500 && typeof err.code === 'string' ? { code: err.code } : {}),
         },
     })
 })
