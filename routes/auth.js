@@ -132,6 +132,8 @@ router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
             lastActiveAt: user.lastActiveAt,
             isOnboarded: user.isOnboarded,
             prompts: user.prompts || [],
+            bio: user.bio || '',
+            bioGenerated: user.bioGenerated === true,
             isVerified: Boolean(user.isVerified),
             verifiedOnly: user.verifiedOnly === true,
             identityVerifiedAt: user.identityVerifiedAt || null,
