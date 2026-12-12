@@ -24,8 +24,24 @@ function verifyTokenAndAttachUser(token, req, next) {
     })
 }
 
+const SOCKET_TOKEN_TTL = '2m'
+const SOCKET_TOKEN_SUBJECT = 'socket'
+
 module.exports = {
     extractAccessToken,
+    signSocketToken: (userId) => JWT.sign(
+        {},
+        process.env.ACCESS_TOKEN_SECRET,
+        { audience: String(userId), subject: SOCKET_TOKEN_SUBJECT, expiresIn: SOCKET_TOKEN_TTL }
+    ),
+    verifySocketToken: (token) => new Promise((resolve, reject) => {
+        JWT.verify(
+            token,
+            process.env.ACCESS_TOKEN_SECRET,
+            { subject: SOCKET_TOKEN_SUBJECT },
+            (err, payload) => (err ? reject(err) : resolve(payload.aud))
+        )
+    }),
     signAccessToken: (userId) => {
         return new Promise((resolve, reject) => {
             const payload = {}

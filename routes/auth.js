@@ -17,7 +17,13 @@ const {
     instagramBioStartSchema,
     socialHandleSchema,
 } = require('../helpers/validationSchema')
-const { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } = require('../helpers/jwtHelper')
+const {
+    signAccessToken,
+    signRefreshToken,
+    signSocketToken,
+    verifyRefreshToken,
+    verifyAccessToken,
+} = require('../helpers/jwtHelper')
 const { setAuthCookies, clearAuthCookies } = require('../helpers/authCookies')
 const {
     REQUIRED_SIGNUP_PROMPT_ID,
@@ -96,6 +102,12 @@ router.get(
         res.send({ available: !taken, username: normalizedUsername })
     })
 )
+
+// Socket host is a different site than the web app, so its handshake can't rely on cookies.
+router.get('/socketToken', verifyAccessToken, (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.send({ token: signSocketToken(req.user._id) })
+})
 
 router.get('/me', verifyAccessToken, asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id).select('-password')
