@@ -16,6 +16,7 @@ const asyncHandler = require('../helpers/asyncHandler')
 const validate = require('../helpers/validate')
 const { sendGroupMessageSchema } = require('../helpers/validationSchema')
 const { emitToUser } = require('../helpers/realtime')
+const { EVENTS, track } = require('../helpers/analytics')
 const {
     getCachedChats,
     setCachedChats,
@@ -331,6 +332,7 @@ router.post('/sendMessage', asyncHandler(async (req, res) => {
         date: req.body.date || new Date(),
     })
     const savedChat = await chat.save()
+    track({ distinctId: req.user._id, event: EVENTS.MESSAGE_SENT, properties: { conversation: 'direct' } })
 
     const messagePayload = savedChat.toObject()
     await emitToUser(req.body.to, 'new_message', messagePayload)
@@ -356,6 +358,7 @@ router.post(
             conversationId: conversation._id,
             date: new Date(),
         })
+        track({ distinctId: req.user._id, event: EVENTS.MESSAGE_SENT, properties: { conversation: 'group' } })
 
         const messagePayload = chat.toObject()
         for (const participantId of conversation.participants) {

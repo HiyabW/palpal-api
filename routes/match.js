@@ -18,6 +18,7 @@ const {
 } = require('../helpers/validationSchema')
 const { invalidateFeedCache, invalidateChatCache } = require('../helpers/redis')
 const { emitToUser } = require('../helpers/realtime')
+const { EVENTS, track } = require('../helpers/analytics')
 const {
     assertCanActAsLiveTenant,
     assertSeekerAccess,
@@ -30,10 +31,10 @@ const {
  * @param fromUserId - User who just swiped.
  * @param toUserId - User they swiped on.
  * @param isPositiveSwipe - Whether the swipe was a like.
- * @returns Resolves once events are sent and the chat cache is cleared.
+ * @returns True when the swipe completed a mutual match.
  */
 async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
-    if (!isPositiveSwipe) return
+    if (!isPositiveSwipe) return false
 
     const reverseMatch = await Match.findOne({
         from: toUserId,
@@ -42,7 +43,7 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
         type: { $ne: 'listing' },
     })
 
-    if (!reverseMatch) return
+    if (!reverseMatch) return false
 
     await Promise.all([
         emitToUser(fromUserId, 'match_created', { matchedUserId: String(toUserId) }),
@@ -51,6 +52,26 @@ async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
 
     await invalidateChatCache(String(fromUserId))
     await invalidateChatCache(String(toUserId))
+    return true
+}
+
+/**
+ * Records a swipe and, when it completed a match, a `matched` event for each side.
+ * @param userId - User who swiped.
+ * @param input - Swipe details.
+ * @param input.liked - Whether the swipe was a like.
+ * @param input.target - `user` or `listing`.
+ * @param input.matchedUserIds - Users who just matched (empty when no match).
+ */
+function trackSwipe(userId, { liked, target, matchedUserIds = [] }) {
+    track({
+        distinctId: userId,
+        event: EVENTS.SWIPED,
+        properties: { direction: liked ? 'like' : 'pass', target, matched: matchedUserIds.length > 0 },
+    })
+    for (const matchedUserId of matchedUserIds) {
+        track({ distinctId: matchedUserId, event: EVENTS.MATCHED, properties: { target } })
+    }
 }
 
 router.post('/saveMatch', asyncHandler(async (req, res) => {
@@ -77,7 +98,12 @@ router.post('/saveMatch', asyncHandler(async (req, res) => {
     )
 
     await invalidateFeedCache(String(req.user._id))
-    await emitMatchCreatedIfMutual(req.user._id, req.body.to, isAMatch)
+    const matched = await emitMatchCreatedIfMutual(req.user._id, req.body.to, isAMatch)
+    trackSwipe(req.user._id, {
+        liked: isAMatch,
+        target: 'user',
+        matchedUserIds: matched ? [req.user._id, req.body.to] : [],
+    })
 
     res.send({ savedMatch })
 }))
@@ -211,6 +237,12 @@ router.post(
                 }
             }
         }
+
+        trackSwipe(req.user._id, {
+            liked: Boolean(isAMatch),
+            target: 'listing',
+            matchedUserIds: matchResult.created ? matchResult.conversation.participants : [],
+        })
 
         res.send({
             swipe: swipeDoc,

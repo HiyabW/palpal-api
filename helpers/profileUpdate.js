@@ -12,6 +12,7 @@ const { normalizePhoneDigits } = require('./phoneVerify')
 const { assertPhoneAvailable } = require('./uniquePhone')
 const { loadPinterestBoard } = require('./pinterestBoard')
 const { generateDefaultBio, isBlank } = require('./defaultBio')
+const { EVENTS, track } = require('./analytics')
 
 /**
  * Profile fields a client may set directly.
@@ -149,6 +150,14 @@ async function applyProfileUpdate(userId, body) {
     )
 
     await invalidateFeedCache(String(userId))
+
+    if (allowedFields.isOnboarded && !existingUser.isOnboarded) {
+        track({
+            distinctId: userId,
+            event: EVENTS.ONBOARDING_COMPLETED,
+            set: { is_onboarded: true },
+        })
+    }
 
     const user = await User.findById(userId).select('-password')
     if (!user) throw createError.NotFound('User not found')
