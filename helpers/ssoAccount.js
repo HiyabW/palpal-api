@@ -16,7 +16,7 @@ function syntheticEmailForSso(provider) {
 /**
  * Find the user for a verified SSO identity, linking by verified email or creating one.
  * @param provider - `apple` or `google`.
- * @param identity - Verified `{ sub, email, emailVerified, name }` from the token.
+ * @param identity - Verified `{ sub, email, emailVerified, name, picture }` from the token.
  * @param displayName - Name the client got from the provider (Apple sends it once).
  * @returns `{ user, created }`.
  */
@@ -26,7 +26,13 @@ async function findOrCreateSsoUser(provider, identity, displayName) {
     })
     if (linked) return { user: linked, created: false }
 
-    const ssoAccount = { provider, sub: identity.sub, email: identity.email, linkedAt: new Date() }
+    const ssoAccount = {
+        provider,
+        sub: identity.sub,
+        email: identity.email,
+        picture: identity.picture || null,
+        linkedAt: new Date(),
+    }
 
     if (identity.email && identity.emailVerified) {
         const byEmail = await User.findOne({ email: identity.email })
