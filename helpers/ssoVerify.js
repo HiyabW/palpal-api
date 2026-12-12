@@ -149,6 +149,7 @@ async function verifySsoIdToken(provider, idToken, nonce) {
 
 module.exports = {
     isProviderConfigured,
+    isProviderEnabled,
     publicSsoConfig,
     verifySsoIdToken,
     SSO_PROVIDERS: Object.keys(PROVIDERS),
