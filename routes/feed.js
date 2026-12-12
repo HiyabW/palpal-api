@@ -5,6 +5,7 @@
 const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
+const { ObjectId } = require('mongodb')
 const User = require('../models/userModels')
 const asyncHandler = require('../helpers/asyncHandler')
 const { buildFeedPipeline, formatFeedResponse } = require('../helpers/feedScoring')
@@ -13,7 +14,9 @@ const {
     areUsersBlocked,
     getBlockedUserObjectIds,
 } = require('../helpers/moderation')
-const { getLikedMeIds } = require('../helpers/feedSignals')
+const { getLikedMeIds, getSwipedIds } = require('../helpers/feedSignals')
+const validate = require('../helpers/validate')
+const { feedPageSchema } = require('../helpers/validationSchema')
 const { listProfileImages } = require('../helpers/syncProfileImages')
 const { publicSocialConnections } = require('../helpers/socialOAuth')
 
@@ -38,27 +41,34 @@ router.post('/getUser', asyncHandler(async (req, res) => {
     res.send({ user: payload, images })
 }))
 
-router.post('/', asyncHandler(async (req, res) => {
+router.post('/', validate(feedPageSchema), asyncHandler(async (req, res) => {
     const userId = String(req.user._id)
-    const cached = await getCachedFeed(userId)
+    const exclude = req.body?.exclude || []
+    const isFirstPage = exclude.length === 0
+    const cached = isFirstPage ? await getCachedFeed(userId) : null
 
     if (cached) {
         return res.send(cached)
     }
 
-    console.log(`[redis] feed cache MISS userId=${userId}`)
+    if (isFirstPage) console.log(`[redis] feed cache MISS userId=${userId}`)
 
     const currUser = await User.findOne({ _id: req.user._id })
-    const [blockedIds, likedMeIds] = await Promise.all([
+    const [blockedIds, swipedIds, likedMeIds] = await Promise.all([
         getBlockedUserObjectIds(req.user._id),
+        getSwipedIds(req.user._id),
         getLikedMeIds(req.user._id),
     ])
-    const today = new Date()
-    const pipeline = buildFeedPipeline(currUser, today, blockedIds, { likedMeIds })
+    const excludedIds = [
+        ...blockedIds,
+        ...swipedIds,
+        ...exclude.map((id) => ObjectId.createFromHexString(id)),
+    ]
+    const pipeline = buildFeedPipeline(currUser, new Date(), excludedIds, { likedMeIds })
     const candidates = await User.aggregate(pipeline)
     const payload = formatFeedResponse(candidates)
 
-    await setCachedFeed(userId, payload)
+    if (isFirstPage) await setCachedFeed(userId, payload)
 
     res.send(payload)
 }))

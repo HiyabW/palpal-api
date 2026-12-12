@@ -293,7 +293,8 @@ const UserSchema = new Schema({
 }, { timestamps: true })
 
 UserSchema.index({ city: 1, gender: 1, expectedMoveOut: 1 })
-UserSchema.index({ location: '2dsphere' })
+// Geo first so $geoNear can filter gender and move-in inside the index (KAN-191).
+UserSchema.index({ location: '2dsphere', gender: 1, expectedMoveOut: 1 })
 UserSchema.index(
     { 'ssoAccounts.provider': 1, 'ssoAccounts.sub': 1 },
     { unique: true, partialFilterExpression: { 'ssoAccounts.sub': { $exists: true } } }

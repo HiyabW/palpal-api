@@ -1,6 +1,6 @@
 /**
- * @fileoverview Per-viewer signals the feed ranking needs from other collections, fetched once
- * per feed build instead of per candidate.
+ * @fileoverview Per-viewer data the feed needs from other collections (likes received, swipes
+ * made), fetched once per feed build instead of per candidate.
  */
 
 const { ObjectId } = require('mongodb')
@@ -27,4 +27,14 @@ async function getLikedMeIds(userId) {
     return likes.map((like) => like.from)
 }
 
-module.exports = { getLikedMeIds }
+/**
+ * Ids of everyone the viewer already swiped on, in one indexed query, so the feed can drop them
+ * inside `$geoNear` instead of looking up each candidate.
+ * @param userId - Viewer's id.
+ * @returns Their user ids.
+ */
+async function getSwipedIds(userId) {
+    return Match.distinct('to', { from: new ObjectId(String(userId)) })
+}
+
+module.exports = { getLikedMeIds, getSwipedIds }
