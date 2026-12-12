@@ -26,7 +26,8 @@ function signIn(body) {
 
 describe('KAN-182 Sign in with Apple and Google', () => {
     const realFetch = global.fetch
-    const previous = { apple: process.env.APPLE_CLIENT_IDS, google: process.env.GOOGLE_CLIENT_IDS }
+    const ENV_KEYS = ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS', 'SSO_APPLE_ENABLED', 'SSO_GOOGLE_ENABLED']
+    const previous = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]))
 
     beforeAll(async () => {
         await startTestDb()
@@ -37,9 +38,9 @@ describe('KAN-182 Sign in with Apple and Google', () => {
 
     afterAll(async () => {
         global.fetch = realFetch
-        for (const [key, env] of [['apple', 'APPLE_CLIENT_IDS'], ['google', 'GOOGLE_CLIENT_IDS']]) {
-            if (previous[key] === undefined) delete process.env[env]
-            else process.env[env] = previous[key]
+        for (const key of ENV_KEYS) {
+            if (previous[key] === undefined) delete process.env[key]
+            else process.env[key] = previous[key]
         }
         await stopTestDb()
     })
@@ -48,6 +49,18 @@ describe('KAN-182 Sign in with Apple and Google', () => {
         await clearDb()
         process.env.GOOGLE_CLIENT_IDS = GOOGLE_AUD
         process.env.APPLE_CLIENT_IDS = `${APPLE_AUD},com.padpal.app`
+        process.env.SSO_GOOGLE_ENABLED = '1'
+        process.env.SSO_APPLE_ENABLED = 'true'
+    })
+
+    test('feature flags switch providers off even when IDs are set', async () => {
+        delete process.env.SSO_APPLE_ENABLED
+        process.env.SSO_GOOGLE_ENABLED = '0'
+        const config = await request(app).get('/auth/sso/config')
+        expect(config.body).toEqual({ apple: null, google: null })
+        const res = await signIn({ idToken: idToken() })
+        expect(res.status).toBe(503)
+        expect(await User.countDocuments()).toBe(0)
     })
 
     test('config lists only configured providers', async () => {

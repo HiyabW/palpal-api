@@ -10,11 +10,13 @@ const PROVIDERS = {
         jwksUrl: 'https://appleid.apple.com/auth/keys',
         issuers: ['https://appleid.apple.com'],
         audienceEnv: 'APPLE_CLIENT_IDS',
+        flagEnv: 'SSO_APPLE_ENABLED',
     },
     google: {
         jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
         issuers: ['https://accounts.google.com', 'accounts.google.com'],
         audienceEnv: 'GOOGLE_CLIENT_IDS',
+        flagEnv: 'SSO_GOOGLE_ENABLED',
     },
 }
 
@@ -34,25 +36,32 @@ function audiencesFor(provider) {
 }
 
 /**
- * Whether a provider has at least one client ID configured.
+ * Whether a provider's feature flag is on. Off unless set to 1/true/yes.
+ * @param {string} provider
+ * @returns {boolean}
+ */
+function isProviderEnabled(provider) {
+    const raw = String(process.env[PROVIDERS[provider].flagEnv] || '').trim().toLowerCase()
+    return raw === '1' || raw === 'true' || raw === 'yes'
+}
+
+/**
+ * Whether a provider is switched on and has at least one client ID configured.
  * @param {string} provider
  * @returns {boolean}
  */
 function isProviderConfigured(provider) {
-    return Boolean(PROVIDERS[provider]) && audiencesFor(provider).length > 0
+    return Boolean(PROVIDERS[provider]) && isProviderEnabled(provider) && audiencesFor(provider).length > 0
 }
 
 /**
- * Client IDs the web app needs, null for providers that are not set up.
+ * Client IDs the web app needs, null for providers that are off or not set up.
  * @returns {{ apple: { clientId: string } | null, google: { clientId: string } | null }}
  */
 function publicSsoConfig() {
-    const appleIds = audiencesFor('apple')
-    const googleIds = audiencesFor('google')
-    return {
-        apple: appleIds.length ? { clientId: appleIds[0] } : null,
-        google: googleIds.length ? { clientId: googleIds[0] } : null,
-    }
+    const clientFor = (provider) =>
+        isProviderConfigured(provider) ? { clientId: audiencesFor(provider)[0] } : null
+    return { apple: clientFor('apple'), google: clientFor('google') }
 }
 
 /**
