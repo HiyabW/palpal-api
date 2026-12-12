@@ -1,5 +1,5 @@
 /**
- * @fileoverview Integration hub: which apps are offered, the two-apps-per-card limit, and
+ * @fileoverview Integration hub: which apps are offered, the apps-per-card limit (MAX_CARD_INTEGRATIONS), and
  * connecting or removing an app on a user (the Pinterest board counts toward the limit).
  */
 
@@ -8,7 +8,7 @@ const User = require('../models/userModels')
 const { READERS } = require('./integrationReaders')
 
 /** Apps a card can show at once, the Pinterest board included. */
-const MAX_CARD_INTEGRATIONS = 2
+const MAX_CARD_INTEGRATIONS = 3
 
 /** Hub order. Pinterest saves through PATCH /auth/profile, the rest through /auth/integrations. */
 const HUB_ORDER = ['steam', 'pinterest', 'spotify', 'appleMusic', 'letterboxd', 'goodreads', 'youtube', 'strava']

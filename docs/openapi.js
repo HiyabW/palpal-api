@@ -193,7 +193,7 @@ const spec = {
                     'Reads a pasted public link and saves a snapshot on the card: steam (profile, most played games),',
                     'spotify and appleMusic (playlist, album, artist or song), letterboxd (profile, latest films),',
                     'steam and letterboxd also take a username. goodreads (profile, favorite books), youtube (video or playlist) or strava (a public activity: share link from the app, activity URL or embed code; the card shows the Strava activity embed from `embedUrl`).',
-                    'A card shows at most 2 apps, the Pinterest board included; replacing an app does not count twice.',
+                    'A card shows at most 3 apps (MAX_CARD_INTEGRATIONS in helpers/integrations.js), the Pinterest board included; replacing an app does not count twice.',
                 ].join(' '),
                 security: bearerOrCookie,
                 parameters: [{ name: 'provider', in: 'path', required: true, schema: { type: 'string' } }],
@@ -214,7 +214,7 @@ const spec = {
                     400: errorResponse('The link is invalid, private or unreadable'),
                     401: errorResponse('Missing or invalid access token'),
                     404: errorResponse('App is not in the hub'),
-                    409: errorResponse('The card already shows 2 apps'),
+                    409: errorResponse('The card already shows the most apps allowed'),
                 },
             },
             delete: {
