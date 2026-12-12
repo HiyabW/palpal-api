@@ -23,10 +23,17 @@ function hasValue(field, value) {
     return true
 }
 
+function requiredFieldsFor(user) {
+    const signedUpWithSso = Array.isArray(user.ssoAccounts) && user.ssoAccounts.length > 0
+    return signedUpWithSso
+        ? SLIM_REQUIRED_FIELDS.filter((field) => field !== 'phone')
+        : SLIM_REQUIRED_FIELDS
+}
+
 function hasSlimOnboardingComplete(user) {
     if (!user) return false
     return (
-        SLIM_REQUIRED_FIELDS.every((field) => hasValue(field, user[field])) &&
+        requiredFieldsFor(user).every((field) => hasValue(field, user[field])) &&
         hasRequiredSignupPrompt(user)
     )
 }

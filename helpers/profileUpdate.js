@@ -73,7 +73,7 @@ async function applyProfileUpdate(userId, body) {
         }
     }
 
-    const existingUser = await User.findById(userId)
+    const existingUser = await User.findById(userId).select('+ssoAccounts')
     if (!existingUser) throw createError.NotFound('User not found')
 
     if (body.neighborhoodId !== undefined) {

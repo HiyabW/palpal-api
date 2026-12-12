@@ -5,6 +5,7 @@ const User = require('../models/userModels')
 const {
     registerSchema,
     loginSchema,
+    ssoSignInSchema,
     surveySchema,
     profilePatchSchema,
     verifyIdentitySchema,
@@ -66,6 +67,8 @@ const {
     startInstagramBioChallenge,
     verifyInstagramBioChallenge,
 } = require('../helpers/socialOAuth')
+const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
+const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
@@ -256,6 +259,31 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
     setAuthCookies(res, { accessToken, refreshToken })
 
     res.send({ gender, id, isOnboarded, ...nativeTokenFields(req, { accessToken, refreshToken }) })
+}))
+
+router.get('/sso/config', (req, res) => {
+    res.send(publicSsoConfig())
+})
+
+router.post('/sso', authLimiter, validate(ssoSignInSchema), asyncHandler(async (req, res) => {
+    const { provider, idToken, nonce, name } = req.body
+    const identity = await verifySsoIdToken(provider, idToken, nonce)
+    const { user, created } = await findOrCreateSsoUser(provider, identity, name)
+
+    await touchLastActive(user._id)
+
+    const accessToken = await signAccessToken(user.id)
+    const refreshToken = await signRefreshToken(user.id)
+
+    setAuthCookies(res, { accessToken, refreshToken })
+
+    res.send({
+        id: user._id,
+        gender: user.gender,
+        isOnboarded: user.isOnboarded,
+        created,
+        ...nativeTokenFields(req, { accessToken, refreshToken }),
+    })
 }))
 
 router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res) => {
