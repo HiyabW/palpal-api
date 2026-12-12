@@ -811,9 +811,9 @@ async function seedHeyabChatMessages(heyabUser, matchedUsers) {
 
 /**
  * Deterministically pick ~rate of emails (stable shuffle by hash) that already liked the owner account.
- * @param {string[]} emails
- * @param {number} [rate=0.8]
- * @returns {Set<string>}
+ * @param {string[]} emails - Seed user emails.
+ * @param {number} [rate] - Share to pick, 0.8 by default.
+ * @returns {Set<string>} Emails of seed users that like the owner.
  */
 function selectSeedEmailsThatLikeHeyab(emails, rate = 0.8) {
     const sorted = [...emails].sort((a, b) => {
@@ -823,7 +823,15 @@ function selectSeedEmailsThatLikeHeyab(emails, rate = 0.8) {
     return new Set(sorted.slice(0, Math.round(emails.length * rate)))
 }
 
-/** ~rate of seed users swipe right on the owner; the rest have no swipe on them. */
+/**
+ * Makes ~rate of seed users swipe right on the owner and removes the rest's swipes on them.
+ * Matches existing user swipes by (from, to) whatever their `type`, since older seed rows
+ * have no `type` and the unique from_1_to_1 index would reject a second row.
+ * @param {object} heyabUser - Owner account document.
+ * @param {object[]} seededUsers - Seed user documents.
+ * @param {number} [rate] - Share of seed users that like the owner, 0.8 by default.
+ * @returns {Promise<number>} Number of seed users that now like the owner.
+ */
 async function seedIncomingLikesToHeyab(heyabUser, seededUsers, rate = 0.8) {
     const likerEmails = selectSeedEmailsThatLikeHeyab(
         seededUsers.map((user) => user.email),
@@ -831,12 +839,13 @@ async function seedIncomingLikesToHeyab(heyabUser, seededUsers, rate = 0.8) {
     )
     const likers = seededUsers.filter((user) => likerEmails.has(user.email))
     const others = seededUsers.filter((user) => !likerEmails.has(user.email))
+    const userSwipe = { type: { $ne: 'listing' } }
 
     if (likers.length) {
         await Match.bulkWrite(
             likers.map((user) => ({
                 updateOne: {
-                    filter: { from: user._id, to: heyabUser._id, type: 'user' },
+                    filter: { from: user._id, to: heyabUser._id, ...userSwipe },
                     update: {
                         $set: { from: user._id, to: heyabUser._id, type: 'user', isAMatch: true },
                     },
@@ -848,7 +857,7 @@ async function seedIncomingLikesToHeyab(heyabUser, seededUsers, rate = 0.8) {
     await Match.deleteMany({
         from: { $in: others.map((user) => user._id) },
         to: heyabUser._id,
-        type: 'user',
+        ...userSwipe,
     })
 
     return likers.length
