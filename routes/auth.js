@@ -207,7 +207,7 @@ router.post(
     })
 )
 
-router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res, next) => {
+router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res) => {
     const phone = normalizePhoneDigits(req.body.phone)
     await assertPhoneAvailable(phone)
 
@@ -237,7 +237,7 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
     res.send({ id: savedUser._id, ...nativeTokenFields(req, { accessToken, refreshToken }) })
 }))
 
-router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res, next) => {
+router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res) => {
     const identifier = req.body.login || req.body.email
     const user = await findUserByLoginIdentifier(identifier)
     if (!user) throw createError.NotFound('User Not Registered')
@@ -314,7 +314,7 @@ router.patch('/profile', verifyAccessToken, validate(profilePatchSchema), asyncH
     })
 }))
 
-router.post('/refreshToken', asyncHandler(async (req, res, next) => {
+router.post('/refreshToken', asyncHandler(async (req, res) => {
     const refreshToken = req.cookies?.refreshToken
         || (isNativeClient(req) ? req.body?.refreshToken : null)
     if (!refreshToken) throw createError.Unauthorized('No refresh token')
