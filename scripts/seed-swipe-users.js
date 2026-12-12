@@ -10,6 +10,7 @@ const {
     HEYAB_EMAIL,
     upsertAllSeedUsers,
     clearHeyabOutgoingSwipes,
+    seedIncomingLikesToHeyab,
 } = require('./seed-data')
 
 async function seedSwipeUsers() {
@@ -38,6 +39,11 @@ async function seedSwipeUsers() {
         const removedSwipes = await clearHeyabOutgoingSwipes(heyabUser, seededUsers)
         console.log(
             `Cleared ${removedSwipes} outgoing swipe record(s) from ${HEYAB_EMAIL} to seed users (feed-ready).`
+        )
+
+        const likers = await seedIncomingLikesToHeyab(heyabUser, seededUsers)
+        console.log(
+            `${likers}/${seededUsers.length} seed users already swiped right on ${HEYAB_EMAIL} (swipe right back to match).`
         )
 
         await invalidateFeedCache(String(heyabUser._id))

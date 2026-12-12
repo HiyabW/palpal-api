@@ -809,6 +809,51 @@ async function seedHeyabChatMessages(heyabUser, matchedUsers) {
     return totalInserted
 }
 
+/**
+ * Deterministically pick ~rate of emails (stable shuffle by hash) that already liked the owner account.
+ * @param {string[]} emails
+ * @param {number} [rate=0.8]
+ * @returns {Set<string>}
+ */
+function selectSeedEmailsThatLikeHeyab(emails, rate = 0.8) {
+    const sorted = [...emails].sort((a, b) => {
+        const diff = hashString(`likes:heyab:${a}`) - hashString(`likes:heyab:${b}`)
+        return diff || a.localeCompare(b)
+    })
+    return new Set(sorted.slice(0, Math.round(emails.length * rate)))
+}
+
+/** ~rate of seed users swipe right on the owner; the rest have no swipe on them. */
+async function seedIncomingLikesToHeyab(heyabUser, seededUsers, rate = 0.8) {
+    const likerEmails = selectSeedEmailsThatLikeHeyab(
+        seededUsers.map((user) => user.email),
+        rate
+    )
+    const likers = seededUsers.filter((user) => likerEmails.has(user.email))
+    const others = seededUsers.filter((user) => !likerEmails.has(user.email))
+
+    if (likers.length) {
+        await Match.bulkWrite(
+            likers.map((user) => ({
+                updateOne: {
+                    filter: { from: user._id, to: heyabUser._id, type: 'user' },
+                    update: {
+                        $set: { from: user._id, to: heyabUser._id, type: 'user', isAMatch: true },
+                    },
+                    upsert: true,
+                },
+            }))
+        )
+    }
+    await Match.deleteMany({
+        from: { $in: others.map((user) => user._id) },
+        to: heyabUser._id,
+        type: 'user',
+    })
+
+    return likers.length
+}
+
 async function clearHeyabOutgoingSwipes(heyabUser, seededUsers) {
     const seedUserIds = seededUsers.map((user) => user._id)
     const result = await Match.deleteMany({
@@ -841,4 +886,6 @@ module.exports = {
     seedHeyabMutualMatches,
     seedHeyabChatMessages,
     clearHeyabOutgoingSwipes,
+    selectSeedEmailsThatLikeHeyab,
+    seedIncomingLikesToHeyab,
 }

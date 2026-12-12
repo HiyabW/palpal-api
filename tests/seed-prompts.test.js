@@ -11,6 +11,7 @@ const {
   seedMoveInFlexibility,
   pickSeedNeighborhoodId,
   selectSeedEmailsForPinterest,
+  selectSeedEmailsThatLikeHeyab,
   pickSeedPinterestBoardUrl,
 } = require('../scripts/seed-data')
 const { listNeighborhoods } = require('../helpers/neighborhoods')
@@ -154,5 +155,13 @@ describe('seed prompts + verification', () => {
       }
     }
     expect(boards.size).toBeGreaterThan(1)
+  })
+
+  test('about 80% of seed users already liked the owner account', () => {
+    const emails = seedProfiles.map((profile) => profile.email)
+    const likers = selectSeedEmailsThatLikeHeyab(emails)
+    expect(likers.size).toBe(Math.round(emails.length * 0.8))
+    expect(selectSeedEmailsThatLikeHeyab(emails)).toEqual(likers)
+    for (const email of likers) expect(emails).toContain(email)
   })
 })
