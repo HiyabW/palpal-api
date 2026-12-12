@@ -1,11 +1,19 @@
+/**
+ * @fileoverview Prompt and photo count limits that keep profile cards scannable.
+ */
+
 const createError = require('http-errors')
 
-/** Profile Q&A answers and photos are capped to keep cards scannable. */
 const MIN_PROFILE_PROMPTS = 1
 const MAX_PROFILE_PROMPTS = 3
 const MIN_PROFILE_PHOTOS = 1
 const MAX_PROFILE_PHOTOS = 3
 
+/**
+ * Validates the number of answered prompts.
+ * @param count - Answered prompt count.
+ * @throws Error when below the minimum or above the maximum.
+ */
 function assertPromptCount(count) {
     if (!Number.isInteger(count) || count < MIN_PROFILE_PROMPTS) {
         throw new Error(
@@ -19,6 +27,13 @@ function assertPromptCount(count) {
     }
 }
 
+/**
+ * Validates the number of profile photos.
+ * @param count - Photo count.
+ * @param options - Validation options.
+ * @param options.allowEmpty - Accept zero photos (e.g. before the first upload).
+ * @throws {import('http-errors').HttpError} 400 when the count is invalid or out of range.
+ */
 function assertPhotoCount(count, { allowEmpty = false } = {}) {
     if (!Number.isInteger(count) || count < 0) {
         throw createError.BadRequest('Invalid photo count')

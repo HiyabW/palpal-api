@@ -1,5 +1,8 @@
-// Node 26 removed buffer.SlowBuffer. Older jwt deps (buffer-equal-constant-time)
-// still touch SlowBuffer.prototype at require-time and crash the serverless boot.
+/**
+ * @fileoverview Node 26 compatibility shim: restores `buffer.SlowBuffer`, which older JWT
+ * dependencies (buffer-equal-constant-time) touch at require time. Without it the
+ * serverless boot crashes. Must be required before those dependencies.
+ */
 const buffer = require('buffer')
 
 if (typeof buffer.SlowBuffer === 'undefined') {

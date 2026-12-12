@@ -1,5 +1,12 @@
+/**
+ * @fileoverview Slim onboarding completeness rules and username normalization.
+ */
+
 const { hasRequiredSignupPrompt } = require('./promptCatalog')
 
+/**
+ * Profile fields every user must fill before onboarding counts as complete.
+ */
 const SLIM_REQUIRED_FIELDS = [
     'age',
     'agePreferences',
@@ -12,21 +19,36 @@ const SLIM_REQUIRED_FIELDS = [
     'expectedMoveOut',
 ]
 
+/**
+ * Strips a leading `@`, trims and lowercases a username; nullish and empty values pass through.
+ * @param raw - Username as entered.
+ * @returns The normalized username.
+ */
 function normalizeUsername(raw) {
     if (raw == null || raw === '') return raw
     return String(raw).replace(/^@/, '').trim().toLowerCase()
 }
 
-function hasValue(field, value) {
+/**
+ * Whether a profile field counts as filled: not nullish, not empty, and non-empty for arrays.
+ * @param value - Field value.
+ * @returns True when filled.
+ */
+function hasValue(value) {
     if (value == null || value === '') return false
     if (Array.isArray(value)) return value.length > 0
     return true
 }
 
+/**
+ * Whether a user has filled every required field and answered the required prompt.
+ * @param user - User document or plain object.
+ * @returns True when onboarding is complete.
+ */
 function hasSlimOnboardingComplete(user) {
     if (!user) return false
     return (
-        SLIM_REQUIRED_FIELDS.every((field) => hasValue(field, user[field])) &&
+        SLIM_REQUIRED_FIELDS.every((field) => hasValue(user[field])) &&
         hasRequiredSignupPrompt(user)
     )
 }

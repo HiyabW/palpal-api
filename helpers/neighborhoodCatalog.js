@@ -1,6 +1,10 @@
 /**
- * Neighborhoods PadPal can launch in. Coordinates are area centers.
- * Sawtelle is intentionally absent so a nearby search snaps to the closest entry.
+ * @fileoverview Neighborhoods PadPal launches in, with metro bounds and default picks.
+ */
+
+/**
+ * Supported neighborhoods; coordinates are area centers. Sawtelle is intentionally absent so
+ * a nearby search snaps to the closest entry.
  */
 const NEIGHBORHOODS = [
     { id: 'santa-monica', name: 'Santa Monica', metro: 'los-angeles', city: 'Los Angeles', lat: 34.0195, lng: -118.4912 },
@@ -87,11 +91,17 @@ const NEIGHBORHOODS = [
     { id: 'st-george', name: 'St. George', metro: 'new-york', city: 'New York', lat: 40.6437, lng: -74.0736 },
 ]
 
+/**
+ * Bounding boxes for supported metros, used to reject out-of-range lookups.
+ */
 const METRO_BOUNDS = {
     'los-angeles': { south: 33.65, north: 34.45, west: -118.95, east: -117.6 },
     'new-york': { south: 40.48, north: 40.95, west: -74.3, east: -73.68 },
 }
 
+/**
+ * Neighborhood preselected for each metro.
+ */
 const DEFAULT_BY_METRO = {
     'los-angeles': 'santa-monica',
     'new-york': 'williamsburg',

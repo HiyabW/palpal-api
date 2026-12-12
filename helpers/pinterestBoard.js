@@ -1,9 +1,21 @@
+/**
+ * @fileoverview Reads a public Pinterest board (name and up to ten pins) from a board or pin.it
+ * short link through Pinterest's public widget API, with strict URL and host validation.
+ */
+
 const createError = require('http-errors')
 
 const MAX_PINS = 10
 const FETCH_TIMEOUT_MS = 8000
 const USER_AGENT = 'Mozilla/5.0 (compatible; PadPal/1.0; +https://padpal-web.vercel.app)'
 
+const UNREADABLE_BOARD = "We couldn't read that board. Make sure it's public, then try again."
+const BAD_SHORT_LINK = 'That short link did not lead to a Pinterest board.'
+const MAX_SHORT_LINK_HOPS = 3
+
+/**
+ * First path segments that are Pinterest pages, not board owners.
+ */
 const RESERVED_OWNERS = new Set([
     'pin',
     'pins',
@@ -28,22 +40,46 @@ const RESERVED_OWNERS = new Set([
     'resource',
 ])
 
+/**
+ * Test override for fetch.
+ */
 let boardFetch = null
 
+/**
+ * Replaces fetch for Pinterest calls (tests only).
+ * @param next - Fetch replacement, or anything else to restore the global fetch.
+ */
 function setPinterestBoardFetch(next) {
     boardFetch = typeof next === 'function' ? next : null
 }
 
+/**
+ * The fetch to use.
+ * @returns The test override or the global fetch.
+ */
 function http() {
     return boardFetch || fetch
 }
 
+/**
+ * Builds a 400 error.
+ * @param message - User-facing message.
+ * @returns The HTTP error.
+ */
 function badRequest(message) {
     return createError.BadRequest(message)
 }
 
+/**
+ * Pinterest hosts that never serve board pages.
+ */
 const NON_PAGE_HOSTS = new Set(['api.pinterest.com', 'widgets.pinterest.com'])
 
+/**
+ * Classifies a hostname as a pin.it short link or a Pinterest site (any country domain).
+ * @param hostname - URL hostname.
+ * @returns `short`, `site`, or null for other hosts.
+ */
 function hostKind(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
     if (host === 'pin.it' || host === 'www.pin.it') return 'short'
@@ -53,11 +89,22 @@ function hostKind(hostname) {
     return null
 }
 
+/**
+ * Whether a hostname serves Pinterest board pages.
+ * @param hostname - URL hostname.
+ * @returns True for page hosts.
+ */
 function isPageHost(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/\.$/, '')
     return hostKind(host) === 'site' && !NON_PAGE_HOSTS.has(host)
 }
 
+/**
+ * Decodes HTML entities, strips tags, collapses whitespace and truncates.
+ * @param value - Raw text.
+ * @param max - Maximum length.
+ * @returns Clean text.
+ */
 function decodeText(value, max) {
     const decoded = String(value || '')
         .replace(/&#(\d+);/g, (_, n) => {
@@ -79,6 +126,12 @@ function decodeText(value, max) {
     return decoded.slice(0, max)
 }
 
+/**
+ * Parses user input as a Pinterest URL (adding https:// when missing).
+ * @param raw - Pasted link.
+ * @returns The URL without its hash.
+ * @throws {import('http-errors').HttpError} 400 for invalid or non-Pinterest links.
+ */
 function asUrl(raw) {
     const trimmed = String(raw ?? '').trim()
     if (!trimmed || trimmed.length > 500) {
@@ -100,6 +153,12 @@ function asUrl(raw) {
     return url
 }
 
+/**
+ * Extracts `owner/board` from a board URL path.
+ * @param url - Pinterest page URL.
+ * @returns The lowercase owner and board slug.
+ * @throws {import('http-errors').HttpError} 400 for pins, profiles, sections and reserved paths.
+ */
 function parseBoardPath(url) {
     const parts = url.pathname.split('/').filter(Boolean)
     if (parts[0] === 'pin') {
@@ -122,13 +181,20 @@ function parseBoardPath(url) {
     return { owner, slug }
 }
 
+/**
+ * Resolves a board or short link to its owner and slug, following up to three redirects that
+ * stay on Pinterest hosts.
+ * @param raw - Pasted link.
+ * @returns The owner and board slug.
+ * @throws {import('http-errors').HttpError} 400 when the link does not lead to a board.
+ */
 async function resolveBoard(raw) {
     let current = asUrl(raw)
     if (hostKind(current.hostname) === 'site') {
         return parseBoardPath(current)
     }
 
-    for (let hop = 0; hop < 3; hop += 1) {
+    for (let hop = 0; hop < MAX_SHORT_LINK_HOPS; hop += 1) {
         let response
         try {
             response = await http()(current.toString(), {
@@ -141,7 +207,7 @@ async function resolveBoard(raw) {
                 signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             })
         } catch {
-            throw badRequest('That short link did not lead to a Pinterest board.')
+            throw badRequest(BAD_SHORT_LINK)
         }
         const location = response.headers?.get?.('location')
         if (!location || response.status < 300 || response.status >= 400) break
@@ -149,13 +215,13 @@ async function resolveBoard(raw) {
         try {
             next = new URL(location, current)
         } catch {
-            throw badRequest('That short link did not lead to a Pinterest board.')
+            throw badRequest(BAD_SHORT_LINK)
         }
         if (
             (next.protocol !== 'https:' && next.protocol !== 'http:') ||
             !hostKind(next.hostname)
         ) {
-            throw badRequest('That short link did not lead to a Pinterest board.')
+            throw badRequest(BAD_SHORT_LINK)
         }
         current = next
         if (isPageHost(current.hostname)) {
@@ -163,9 +229,14 @@ async function resolveBoard(raw) {
         }
     }
 
-    throw badRequest('That short link did not lead to a Pinterest board.')
+    throw badRequest(BAD_SHORT_LINK)
 }
 
+/**
+ * Allows only HTTPS images from i.pinimg.com.
+ * @param url - Image URL.
+ * @returns The URL, or an empty string.
+ */
 function safeImage(url) {
     try {
         const parsed = new URL(String(url || ''))
@@ -176,6 +247,11 @@ function safeImage(url) {
     }
 }
 
+/**
+ * Maps widget API pins to safe pin objects, keeping at most {@link MAX_PINS}.
+ * @param pins - Raw pins.
+ * @returns Pins with id, image URL, link and optional description.
+ */
 function mapPins(pins) {
     const out = []
     const list = Array.isArray(pins) ? pins : []
@@ -199,6 +275,12 @@ function mapPins(pins) {
     return out
 }
 
+/**
+ * Loads a public board for a profile.
+ * @param raw - Pasted board link.
+ * @returns The board URL, name, owner, pins and fetch time.
+ * @throws {import('http-errors').HttpError} 400 when the board cannot be read.
+ */
 async function loadPinterestBoard(raw) {
     const { owner, slug } = await resolveBoard(raw)
     const endpoint =
@@ -215,23 +297,21 @@ async function loadPinterestBoard(raw) {
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         })
     } catch {
-        // 5xx bodies are replaced with a generic message, so a failed read stays a 400.
+        // A 400, not a 5xx: 5xx messages are replaced with a generic one before reaching users.
         throw badRequest('Pinterest did not respond. Try again in a moment.')
     }
 
-    if (!response.ok) {
-        throw badRequest("We couldn't read that board. Make sure it's public, then try again.")
-    }
+    if (!response.ok) throw badRequest(UNREADABLE_BOARD)
 
     let payload
     try {
         payload = await response.json()
     } catch {
-        throw badRequest("We couldn't read that board. Make sure it's public, then try again.")
+        throw badRequest(UNREADABLE_BOARD)
     }
 
     if (payload?.status !== 'success' || !payload?.data?.board) {
-        throw badRequest("We couldn't read that board. Make sure it's public, then try again.")
+        throw badRequest(UNREADABLE_BOARD)
     }
 
     const name = decodeText(payload.data.board.name, 80) || slug.replace(/-/g, ' ')

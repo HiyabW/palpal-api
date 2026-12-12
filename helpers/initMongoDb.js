@@ -1,3 +1,8 @@
+/**
+ * @fileoverview MongoDB connection management with a cached connection shared across
+ * serverless invocations, plus middleware that ensures a connection per request.
+ */
+
 const mongoose = require('mongoose')
 const createError = require('http-errors')
 
@@ -5,13 +10,17 @@ const globalCache = globalThis.__padpalMongo || { conn: null, promise: null }
 globalThis.__padpalMongo = globalCache
 
 const CONNECT_OPTIONS = {
-    // Vercel serverless prefers IPv6; Atlas free/shared often only answers on IPv4,
-    // which surfaces as "connection timed out" / findOne buffering timeouts.
+    // Vercel prefers IPv6 but Atlas shared tiers often only answer on IPv4.
     family: 4,
     serverSelectionTimeoutMS: 10000,
     maxPoolSize: 10,
 }
 
+/**
+ * Connects once and reuses the connection (and any in-flight attempt).
+ * @param uri - MongoDB connection string.
+ * @returns The mongoose connection, or null when no URI is configured.
+ */
 async function connectMongo(uri = process.env.MONGODB_URI) {
     if (!uri) {
         console.log('[mongo] MONGODB_URI not set — skipping connect')
@@ -41,6 +50,10 @@ async function connectMongo(uri = process.env.MONGODB_URI) {
     return globalCache.promise
 }
 
+/**
+ * Creates middleware that connects before handling a request (skipped under tests).
+ * @returns Express middleware responding 500 when unconfigured and 503 when the database is unreachable.
+ */
 function ensureMongo() {
     return async function ensureMongoMiddleware(req, res, next) {
         if (process.env.NODE_ENV === 'test') return next()
@@ -70,7 +83,7 @@ mongoose.connection.on('disconnected', () => {
     globalCache.conn = null
 })
 
-// Eager connect on long-lived hosts (Render/local). On Vercel, ensureMongo awaits.
+// Long-lived hosts connect eagerly; on Vercel, ensureMongo connects per request.
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
     connectMongo().catch((err) => {
         console.log(err.message)

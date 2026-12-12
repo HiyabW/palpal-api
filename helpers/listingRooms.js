@@ -1,6 +1,10 @@
+/**
+ * @fileoverview Rooms (listing) matching: tenant permissions, invitee lookup, household filters
+ * and scoring, public payloads, and resolving mutual seeker/tenant likes into group chats.
+ */
+
 const createError = require('http-errors')
 const User = require('../models/userModels')
-const Listing = require('../models/listingModels')
 const Match = require('../models/matchModels')
 const Conversation = require('../models/conversationModels')
 const { normalizeUsername } = require('./onboarding')
@@ -11,18 +15,25 @@ const {
     computeScore,
 } = require('./feedScoring')
 const { buildBadgeTraits, buildHouseholdBadgeTraits } = require('./badgeTraits')
-const { isListingMember } = require('./listing')
+const { getListingPhotoOwnerIds, isListingMember } = require('./listing')
 const { emitToUser } = require('./realtime')
 
+/**
+ * Whether the user is a member of a live listing.
+ * @param listing - Listing document.
+ * @param userId - User id.
+ * @returns True for members of live listings.
+ */
 function canActAsLiveTenant(listing, userId) {
-    if (!listing || listing.status !== 'live') return false
-    const uid = String(userId)
-    if (String(listing.createdBy) === uid) return true
-    return listing.tenants.some(
-        (tenant) => String(tenant.userId) === uid && tenant.status === 'accepted'
-    )
+    return Boolean(listing) && listing.status === 'live' && isListingMember(listing, userId)
 }
 
+/**
+ * Requires the user to be a member of a live listing.
+ * @param listing - Listing document.
+ * @param userId - User id.
+ * @throws {import('http-errors').HttpError} 403 otherwise.
+ */
 function assertCanActAsLiveTenant(listing, userId) {
     if (!canActAsLiveTenant(listing, userId)) {
         throw createError.Forbidden(
@@ -31,6 +42,12 @@ function assertCanActAsLiveTenant(listing, userId) {
     }
 }
 
+/**
+ * Whether the user has a pending tenancy invite on the listing.
+ * @param listing - Listing document.
+ * @param userId - User id.
+ * @returns True when pending.
+ */
 function isPendingTenant(listing, userId) {
     const uid = String(userId)
     return listing.tenants.some(
@@ -38,21 +55,30 @@ function isPendingTenant(listing, userId) {
     )
 }
 
+/**
+ * Ids of the creator and accepted tenants.
+ * @param listing - Listing document.
+ * @returns User ids as strings.
+ */
 function getAcceptedTenantIds(listing) {
-    const ids = new Set([String(listing.createdBy)])
-    for (const tenant of listing.tenants) {
-        if (tenant.status === 'accepted') {
-            ids.add(String(tenant.userId))
-        }
-    }
-    return [...ids]
+    return [...getListingPhotoOwnerIds(listing)]
 }
 
+/**
+ * Loads the creator and accepted tenants.
+ * @param listing - Listing document.
+ * @returns The user documents.
+ */
 async function getAcceptedTenantUsers(listing) {
     const ids = getAcceptedTenantIds(listing)
     return User.find({ _id: { $in: ids } })
 }
 
+/**
+ * Builds the lookup for an invitee typed as a username, email or phone number.
+ * @param raw - Invitee as typed.
+ * @returns The trimmed value, normalized username and `$or` clauses, or null when blank.
+ */
 function normalizeInviteeLookup(raw) {
     const value = String(raw || '').trim()
     if (!value) return null
@@ -69,12 +95,23 @@ function normalizeInviteeLookup(raw) {
     return { value, username, clauses }
 }
 
+/**
+ * Finds the user an invitee string refers to.
+ * @param raw - Invitee as typed.
+ * @returns The user, or null.
+ */
 async function findUserByInvitee(raw) {
     const lookup = normalizeInviteeLookup(raw)
     if (!lookup) return null
     return User.findOne({ $or: lookup.clauses })
 }
 
+/**
+ * Whether an invitee string refers to the given user.
+ * @param invitee - Invitee as typed.
+ * @param user - User document.
+ * @returns True when the username, email or phone matches.
+ */
 function inviteeMatchesUser(invitee, user) {
     if (!invitee || !user) return false
     const lookup = normalizeInviteeLookup(invitee)
@@ -92,6 +129,13 @@ function inviteeMatchesUser(invitee, user) {
     )
 }
 
+/**
+ * Whether a seeker fits the household's derived gender and age preferences.
+ * @param seeker - Seeker user.
+ * @param householdPrefs - Output of `deriveHouseholdPrefs`.
+ * @param today - Reference date.
+ * @returns True when the seeker passes.
+ */
 function passesHouseholdHardFilters(seeker, householdPrefs, today = new Date()) {
     const genderPreferences = mapGenderPreferences(householdPrefs.genderPreferences || [])
     if (genderPreferences.length && !genderPreferences.includes(seeker.gender)) {
@@ -110,6 +154,14 @@ function passesHouseholdHardFilters(seeker, householdPrefs, today = new Date()) 
     return true
 }
 
+/**
+ * Shapes a listing for seekers, without the address.
+ * @param listing - Listing document.
+ * @param extras - Extra fields.
+ * @param extras.compatibilityScore - Score for the viewer.
+ * @param extras.badgeTraits - Household badge traits.
+ * @returns The public payload.
+ */
 function publicListingPayload(listing, { compatibilityScore, badgeTraits } = {}) {
     return {
         id: listing._id,
@@ -128,6 +180,11 @@ function publicListingPayload(listing, { compatibilityScore, badgeTraits } = {})
     }
 }
 
+/**
+ * Guards that a public payload carries no address fields.
+ * @param payload - Payload about to be sent.
+ * @throws {import('http-errors').HttpError} 500 when an address leaked.
+ */
 function assertNoFullAddress(payload) {
     if (
         payload.addressNormalized != null ||
@@ -138,6 +195,12 @@ function assertNoFullAddress(payload) {
     }
 }
 
+/**
+ * Seekers a tenant already swiped on for a listing.
+ * @param listingId - Listing id.
+ * @param tenantId - Tenant user id.
+ * @returns Seeker ids as strings.
+ */
 async function getSwipedSeekerIdsForTenant(listingId, tenantId) {
     const swipes = await Match.find(
         {
@@ -150,6 +213,11 @@ async function getSwipedSeekerIdsForTenant(listingId, tenantId) {
     return new Set(swipes.map((swipe) => String(swipe.to)))
 }
 
+/**
+ * Listings a seeker already swiped on.
+ * @param seekerId - Seeker user id.
+ * @returns Listing ids as strings.
+ */
 async function getSwipedListingIdsForSeeker(seekerId) {
     const swipes = await Match.find(
         {
@@ -166,6 +234,13 @@ async function getSwipedListingIdsForSeeker(seekerId) {
     )
 }
 
+/**
+ * Best compatibility score between a seeker and any household member.
+ * @param seeker - Seeker user.
+ * @param householdUsers - Creator and accepted tenants.
+ * @param today - Reference date.
+ * @returns The highest score, or 0.
+ */
 function scoreSeekerAgainstHousehold(seeker, householdUsers, today = new Date()) {
     if (!householdUsers.length) return 0
     const scores = householdUsers.map((tenant) => {
@@ -178,6 +253,15 @@ function scoreSeekerAgainstHousehold(seeker, householdUsers, today = new Date())
     return Math.max(...scores)
 }
 
+/**
+ * Scores a listing for a seeker against its primary tenant, falling back to a rent check when
+ * profiles are incomplete.
+ * @param seeker - Seeker user.
+ * @param listing - Listing document.
+ * @param householdUsers - Creator and accepted tenants.
+ * @param today - Reference date.
+ * @returns The score.
+ */
 function scoreListingForSeeker(seeker, listing, householdUsers, today = new Date()) {
     if (!householdUsers.length) return 0
     const primary = householdUsers[0]
@@ -191,6 +275,12 @@ function scoreListingForSeeker(seeker, listing, householdUsers, today = new Date
     }
 }
 
+/**
+ * Gets or creates the group chat for a listing match and links it to the match.
+ * @param match - Match document (saved with the conversation id).
+ * @param listing - Listing document.
+ * @returns The conversation.
+ */
 async function ensureGroupConversationForListingMatch(match, listing) {
     if (match.conversationId) {
         const existing = await Conversation.findById(match.conversationId)
@@ -220,6 +310,12 @@ async function ensureGroupConversationForListingMatch(match, listing) {
     return conversation
 }
 
+/**
+ * Notifies every group chat participant of a new listing match.
+ * @param match - Match document.
+ * @param conversation - Group conversation.
+ * @returns Resolves once all events are published.
+ */
 async function emitListingMatchCreated(match, conversation) {
     const payload = {
         matchId: String(match._id),
@@ -235,6 +331,15 @@ async function emitListingMatchCreated(match, conversation) {
     )
 }
 
+/**
+ * Turns a mutual like (seeker liked the listing, a tenant liked the seeker) into a match with a
+ * group chat, or returns the existing one.
+ * @param params - Match parameters.
+ * @param params.listing - Listing document.
+ * @param params.seekerId - Seeker user id.
+ * @param params.triggeringTenantId - Tenant whose like completed the match, if known.
+ * @returns The match, its conversation and whether it was just created.
+ */
 async function resolveListingMatch({ listing, seekerId, triggeringTenantId }) {
     const existing = await Match.findOne({
         type: 'listing',
@@ -288,12 +393,11 @@ async function resolveListingMatch({ listing, seekerId, triggeringTenantId }) {
     return { match: tenantLike, conversation, created: true }
 }
 
-async function findLiveListingOrThrow(listingId) {
-    const listing = await Listing.findById(listingId)
-    if (!listing) throw createError.NotFound('Listing not found')
-    return listing
-}
-
+/**
+ * Blocks users in vacancy mode from the seeker feed.
+ * @param user - Signed-in user.
+ * @throws {import('http-errors').HttpError} 403 for vacancy-mode users.
+ */
 function assertSeekerAccess(user) {
     if (user.roomsMode === 'vacancy') {
         throw createError.Forbidden('Seeker feed is gated to seekers')
@@ -308,7 +412,6 @@ module.exports = {
     buildHouseholdBadgeTraits,
     canActAsLiveTenant,
     deriveHouseholdPrefs,
-    findLiveListingOrThrow,
     findUserByInvitee,
     getAcceptedTenantIds,
     getAcceptedTenantUsers,

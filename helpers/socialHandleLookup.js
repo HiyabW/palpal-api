@@ -1,15 +1,37 @@
+/**
+ * @fileoverview Confirms that Instagram, X and TikTok handles belong to real public accounts.
+ */
+
 const createError = require('http-errors')
 const {
     fetchInstagramPublicProfile,
     setInstagramProfileFetch,
 } = require('./instagramPublicProfile')
 
-let lookupFetch = (...args) => fetch(...args)
-
-function setSocialLookupFetch(next) {
-    lookupFetch = typeof next === 'function' ? next : (...args) => fetch(...args)
+/**
+ * Calls the global fetch.
+ * @param args - Fetch arguments.
+ * @returns The fetch promise.
+ */
+function defaultFetch(...args) {
+    return fetch(...args)
 }
 
+/** Fetch implementation used for lookups; replaceable in tests. */
+let lookupFetch = defaultFetch
+
+/**
+ * Replaces the fetch used for lookups (tests only).
+ * @param next - Fetch replacement, or anything else to restore the global fetch.
+ */
+function setSocialLookupFetch(next) {
+    lookupFetch = typeof next === 'function' ? next : defaultFetch
+}
+
+/**
+ * Mobile Safari headers, which the social sites answer more reliably than bots.
+ * @returns Request headers.
+ */
 function browserHeaders() {
     return {
         'User-Agent':
@@ -19,15 +41,25 @@ function browserHeaders() {
     }
 }
 
+/**
+ * Builds the 404 for a missing account.
+ * @param provider - Social network.
+ * @returns The HTTP error.
+ */
 function notFound(provider) {
     const label =
         provider === 'instagram' ? 'Instagram' : provider === 'tiktok' ? 'TikTok' : 'X'
     return createError.NotFound(`Could not find that ${label} account. Check the handle and try again.`)
 }
 
+/**
+ * Builds the public Instagram oEmbed URL for a profile.
+ * @param handle - Instagram handle.
+ * @returns The Graph API oEmbed URL.
+ */
 function instagramOEmbedUrl(handle) {
-    // Do NOT attach INSTAGRAM_APP_ID|SECRET. App tokens turn public oEmbed into
-    // OAuth 400s on Vercel, which we previously misread as "handle not found".
+    // Do not attach INSTAGRAM_APP_ID|SECRET: app tokens turn public oEmbed into OAuth 400s
+    // on Vercel, which were previously misread as "handle not found".
     const profileUrl = `https://www.instagram.com/${encodeURIComponent(handle)}/`
     const params = new URLSearchParams({
         url: profileUrl,
@@ -36,6 +68,11 @@ function instagramOEmbedUrl(handle) {
     return `https://graph.facebook.com/v19.0/instagram_oembed?${params.toString()}`
 }
 
+/**
+ * Whether an oEmbed error body means the account does not exist or cannot be embedded.
+ * @param body - Parsed response body.
+ * @returns True for missing-account errors.
+ */
 function isInstagramMissingPayload(body) {
     if (!body || typeof body !== 'object') return false
     const err = body.error || body
@@ -45,6 +82,12 @@ function isInstagramMissingPayload(body) {
     return /does not exist|could not be embedded|permission to embed/i.test(message)
 }
 
+/**
+ * Confirms an Instagram account via oEmbed, falling back to the public profile on transient failures.
+ * @param handle - Instagram handle.
+ * @returns Resolves when the account exists.
+ * @throws {import('http-errors').HttpError} 404 when missing, 502 when it cannot be checked.
+ */
 async function assertInstagramExists(handle) {
     let response
     try {
@@ -80,6 +123,12 @@ async function assertInstagramExists(handle) {
     }
 }
 
+/**
+ * Confirms an X account by loading its profile page.
+ * @param handle - X handle.
+ * @returns Resolves when the account exists.
+ * @throws {import('http-errors').HttpError} 404 when missing, 502 when it cannot be checked.
+ */
 async function assertTwitterExists(handle) {
     const url = `https://x.com/${encodeURIComponent(handle)}`
     let response
@@ -102,6 +151,12 @@ async function assertTwitterExists(handle) {
     }
 }
 
+/**
+ * Confirms a TikTok account via oEmbed.
+ * @param handle - TikTok handle.
+ * @returns Resolves when the account exists.
+ * @throws {import('http-errors').HttpError} 404 when missing, 502 when it cannot be checked.
+ */
 async function assertTikTokExists(handle) {
     const profileUrl = `https://www.tiktok.com/@${encodeURIComponent(handle)}`
     const url = `https://www.tiktok.com/oembed?url=${encodeURIComponent(profileUrl)}`
@@ -125,6 +180,12 @@ async function assertTikTokExists(handle) {
     }
 }
 
+/**
+ * Confirms a handle on the given network exists.
+ * @param provider - `instagram`, `tiktok` or `twitter`.
+ * @param handle - Normalized handle.
+ * @returns Resolves when the account exists.
+ */
 async function assertSocialProfileExists(provider, handle) {
     if (provider === 'instagram') return assertInstagramExists(handle)
     if (provider === 'tiktok') return assertTikTokExists(handle)
