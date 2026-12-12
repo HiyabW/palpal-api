@@ -129,6 +129,11 @@ const UserSchema = new Schema({
         type: String,
         required: false
     },
+    // True while the bio is the starter one written at onboarding (KAN-164).
+    bioGenerated: {
+        type: Boolean,
+        default: false,
+    },
     expectedMoveOut: {
         type: Date,
         required: false

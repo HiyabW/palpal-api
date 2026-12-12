@@ -7,6 +7,7 @@ const { normalizePromptAnswers } = require('./promptCatalog')
 const { normalizePhoneDigits } = require('./phoneVerify')
 const { assertPhoneAvailable } = require('./uniquePhone')
 const { loadPinterestBoard } = require('./pinterestBoard')
+const { generateDefaultBio, isBlank } = require('./defaultBio')
 
 const PROFILE_FIELD_KEYS = [
     'phone',
@@ -111,8 +112,19 @@ async function applyProfileUpdate(userId, body) {
         ...allowedFields,
     }
 
+    if (
+        allowedFields.bio !== undefined &&
+        String(allowedFields.bio) !== String(existingUser.bio || '')
+    ) {
+        allowedFields.bioGenerated = false
+    }
+
     if (hasSlimOnboardingComplete(mergedProfile)) {
         allowedFields.isOnboarded = true
+        if (!existingUser.isOnboarded && isBlank(mergedProfile.bio)) {
+            allowedFields.bio = generateDefaultBio(mergedProfile)
+            allowedFields.bioGenerated = true
+        }
     }
 
     allowedFields.lastActiveAt = new Date()

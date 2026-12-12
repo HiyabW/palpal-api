@@ -141,4 +141,54 @@ describe('KAN-11 slim onboarding', () => {
 
         expect(me.body.user.isOnboarded).toBe(false)
     })
+    test('completing onboarding with no bio writes a starter bio (KAN-164)', async () => {
+        const user = await registerAndLogin(app)
+
+        await request(app)
+            .post('/auth/survey')
+            .set(authHeader(user.accessToken))
+            .send({ ...slimSurvey, neighborhoodId: 'santa-monica' })
+            .expect(200)
+
+        const me = await request(app)
+            .get('/auth/me')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(me.body.user.bio).toContain('Santa Monica')
+        expect(me.body.user.bioGenerated).toBe(true)
+
+        const edited = await request(app)
+            .patch('/auth/profile')
+            .set(authHeader(user.accessToken))
+            .send({ bio: 'My own words' })
+            .expect(200)
+
+        expect(edited.body.user.bio).toBe('My own words')
+        expect(edited.body.user.bioGenerated).toBe(false)
+    })
+
+    test('completing onboarding keeps a bio the user already wrote (KAN-164)', async () => {
+        const user = await registerAndLogin(app)
+
+        await request(app)
+            .patch('/auth/profile')
+            .set(authHeader(user.accessToken))
+            .send({ bio: 'Written by me' })
+            .expect(200)
+
+        await request(app)
+            .post('/auth/survey')
+            .set(authHeader(user.accessToken))
+            .send(slimSurvey)
+            .expect(200)
+
+        const me = await request(app)
+            .get('/auth/me')
+            .set(authHeader(user.accessToken))
+            .expect(200)
+
+        expect(me.body.user.bio).toBe('Written by me')
+        expect(me.body.user.bioGenerated).toBe(false)
+    })
 })

@@ -27,6 +27,7 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     const images = await listProfileImages(user._id)
     const payload = user.toObject()
     delete payload.instagramBioChallenge
+    if (String(user._id) !== String(req.user._id)) delete payload.bioGenerated
     payload.socialConnections = publicSocialConnections(user)
 
     res.send({ user: payload, images })
