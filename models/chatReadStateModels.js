@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Chat read state model: when a user last read a direct chat with a partner.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

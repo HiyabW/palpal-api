@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Profile photo routes: presigned and direct uploads, adding, reordering and deleting photos.
+ */
+
 const express = require('express');
 const multer = require('multer');
 const router = express.Router();
@@ -42,6 +46,11 @@ const upload = multer({
     },
 })
 
+/**
+ * Runs multer for one file field and maps its errors to 400/413 with a readable message.
+ * @param fieldName - Multipart field holding the file.
+ * @returns Express middleware.
+ */
 function multerSingle(fieldName) {
     return (req, res, next) => {
         upload.single(fieldName)(req, res, (err) => {
@@ -57,7 +66,7 @@ function multerSingle(fieldName) {
     }
 }
 
-router.post('/presignUpload', asyncHandler(async (req, res, next) => {
+router.post('/presignUpload', asyncHandler(async (req, res) => {
     const { contentType } = req.body
 
     if (!contentType) {
@@ -100,7 +109,7 @@ router.post('/upload', multerSingle('file'), asyncHandler(async (req, res) => {
     })
 }));
 
-router.post('/addImages', asyncHandler(async (req, res, next) => {
+router.post('/addImages', asyncHandler(async (req, res) => {
     const images = req.body.images
 
     if (!Array.isArray(images) || images.length === 0) {
@@ -191,7 +200,7 @@ router.post(
     })
 )
 
-router.post('/deleteImage', asyncHandler(async (req, res, next) => {
+router.post('/deleteImage', asyncHandler(async (req, res) => {
     const { imageUrl } = req.body
     const userId = req.user._id.toString()
 
@@ -227,7 +236,7 @@ router.post('/deleteImage', asyncHandler(async (req, res, next) => {
     res.send({ success: true })
 }));
 
-router.post('/deleteImages', asyncHandler(async (req, res) => {
+router.post('/deleteImages', asyncHandler(async () => {
     throw createError.BadRequest(
         `Profiles must keep ${MIN_PROFILE_PHOTOS}–${MAX_PROFILE_PHOTOS} photos; use DELETE for individual removals`
     )

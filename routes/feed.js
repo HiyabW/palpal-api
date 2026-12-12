@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Feed routes: the ranked roommate feed and a single candidate's public profile.
+ */
+
 const express = require('express');
 const router = express.Router();
 const createError = require('http-errors')
@@ -12,7 +16,7 @@ const {
 const { listProfileImages } = require('../helpers/syncProfileImages')
 const { publicSocialConnections } = require('../helpers/socialOAuth')
 
-router.post('/getUser', asyncHandler(async (req, res, next) => {
+router.post('/getUser', asyncHandler(async (req, res) => {
     const lookupId = req.body.id || req.user._id
     if (
         lookupId &&
@@ -33,7 +37,7 @@ router.post('/getUser', asyncHandler(async (req, res, next) => {
     res.send({ user: payload, images })
 }))
 
-router.post('/', asyncHandler(async (req, res, next) => {
+router.post('/', asyncHandler(async (req, res) => {
     const userId = String(req.user._id)
     const cached = await getCachedFeed(userId)
 

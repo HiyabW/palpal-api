@@ -1,5 +1,14 @@
+/**
+ * @fileoverview Builds the lifestyle and hobby badges shown on profiles and listings.
+ */
+
 const { pickLifestyleFields } = require('./householdPrefs')
 
+/**
+ * Lists a user's lifestyle preferences and hobbies as badge traits.
+ * @param user - User document or plain object.
+ * @returns Badge traits as `{ key, value }` pairs.
+ */
 function buildBadgeTraits(user) {
     if (!user) return []
 
@@ -20,6 +29,11 @@ function buildBadgeTraits(user) {
     return traits
 }
 
+/**
+ * Merges the badge traits of every tenant in a household, without duplicates.
+ * @param tenantUsers - Tenant users.
+ * @returns Unique badge traits in first-seen order.
+ */
 function buildHouseholdBadgeTraits(tenantUsers = []) {
     const seen = new Set()
     const traits = []

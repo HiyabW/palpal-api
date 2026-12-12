@@ -1,3 +1,9 @@
+/**
+ * @fileoverview Feed ranking: the Mongo aggregation pipeline that filters and scores candidates
+ * (`buildFeedPipeline` / `buildScoreExpression`), its JS twin `computeScore` used for listings,
+ * and response formatting. Keep the pipeline and `computeScore` weights in sync.
+ */
+
 const { ObjectId } = require('mongodb')
 const {
     FEED_MAX_METERS,
@@ -11,7 +17,11 @@ const {
     normalizeFlexibility,
 } = require('./moveIn')
 const { publicSocialConnections } = require('./socialOAuth')
+const { sortImagesByOrder } = require('./imageOrder')
 
+/**
+ * Account never shown in any feed.
+ */
 const EXCLUDED_USER_ID = new ObjectId('673eed0fd24e7b1c05d6616e')
 
 const PLURAL_TO_SINGULAR_GENDER = {
@@ -20,10 +30,21 @@ const PLURAL_TO_SINGULAR_GENDER = {
     'Non binary': 'Non binary',
 }
 
+/**
+ * Maps plural gender preferences ("Women") to the singular values stored on users ("Woman").
+ * @param genderPreferences - Viewer's gender preferences.
+ * @returns Gender values to match.
+ */
 function mapGenderPreferences(genderPreferences = []) {
     return genderPreferences.map((gender) => PLURAL_TO_SINGULAR_GENDER[gender] || gender)
 }
 
+/**
+ * Age in whole years on a given day.
+ * @param today - Reference date.
+ * @param birthday - Date of birth.
+ * @returns The age.
+ */
 function getAge(today, birthday) {
     const birthDate = new Date(birthday)
     let age = today.getFullYear() - birthDate.getFullYear()
@@ -36,6 +57,12 @@ function getAge(today, birthday) {
     return age
 }
 
+/**
+ * Same local calendar day a number of years earlier, clamped to the month's last day (Feb 29).
+ * @param today - Reference date.
+ * @param years - Years to subtract.
+ * @returns The shifted date.
+ */
 function subtractLocalYears(today, years) {
     const year = today.getFullYear() - years
     const month = today.getMonth()
@@ -47,17 +74,30 @@ function subtractLocalYears(today, years) {
     return shifted
 }
 
+/**
+ * Local midnight of a date.
+ * @param date - Date.
+ * @returns A new date at 00:00 local time.
+ */
 function startOfLocalDay(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
+/**
+ * Last millisecond of a date's local day.
+ * @param date - Date.
+ * @returns A new date at 23:59:59.999 local time.
+ */
 function endOfLocalDay(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999)
 }
 
 /**
- * Hard feed cut. Birthdays outside this window are a different age than
- * `agePreferences`, using the same calendar math as `getAge`.
+ * Hard feed filter on birthdays: keeps candidates whose age (by the same calendar math as
+ * {@link getAge}) falls within the viewer's `agePreferences`.
+ * @param currUser - Viewing user.
+ * @param today - Reference date.
+ * @returns A Mongo filter on `age`, or an empty filter without a valid range.
  */
 function ageMatchFilter(currUser, today = new Date()) {
     const range = Array.isArray(currUser?.agePreferences) ? currUser.agePreferences[0] : null
@@ -76,10 +116,24 @@ function ageMatchFilter(currUser, today = new Date()) {
     }
 }
 
+/**
+ * Whether two arrays share any item.
+ * @param arr1 - First array.
+ * @param arr2 - Second array.
+ * @returns True when they overlap.
+ */
 function hasOverlap(arr1 = [], arr2 = []) {
     return arr1.some((item) => arr2.includes(item))
 }
 
+/**
+ * Scores a candidate for the viewer in JS, mirroring {@link buildScoreExpression}: age, budget,
+ * move-in, lease type, lifestyle matches, shared hobbies and location.
+ * @param currUser - Viewing user.
+ * @param candidate - Candidate user.
+ * @param today - Reference date.
+ * @returns The compatibility score.
+ */
 function computeScore(currUser, candidate, today = new Date()) {
     let score = 0
     const currUserBudgetMax = currUser.budget[0].max
@@ -124,6 +178,11 @@ function computeScore(currUser, candidate, today = new Date()) {
     return score
 }
 
+/**
+ * Mongo expression twin of `moveInScore` for the viewer's move-in window.
+ * @param currUser - Viewing user.
+ * @returns The expression, or 0 when the viewer has no move-in date.
+ */
 function buildMoveInScoreExpression(currUser) {
     const preferred = currUser.expectedMoveOut
         ? new Date(currUser.expectedMoveOut)
@@ -208,6 +267,11 @@ function buildMoveInScoreExpression(currUser) {
     }
 }
 
+/**
+ * Mongo expression that scores each candidate document for the viewer.
+ * @param currUser - Viewing user.
+ * @returns The `$add` score expression.
+ */
 function buildScoreExpression(currUser) {
     const currUserBudgetMax = currUser.budget[0].max
     const ageMin = currUser.agePreferences[0].min
@@ -315,11 +379,45 @@ function buildScoreExpression(currUser) {
     }
 }
 
+/**
+ * Restricts the feed to verified users when the viewer opted in.
+ * @param currUser - Viewing user.
+ * @returns A Mongo filter.
+ */
 function verifiedMatchFilter(currUser) {
     if (currUser?.verifiedOnly !== true) return {}
     return { isVerified: true }
 }
 
+/**
+ * Account and contact fields other people's feeds must never receive (KAN-186).
+ * Aggregations ignore select:false, so they are excluded here explicitly.
+ */
+const PRIVATE_FEED_FIELDS = Object.fromEntries(
+    [
+        'password',
+        'phone',
+        'phoneVerifiedAt',
+        'pendingEmail',
+        'emailChangeTokenHash',
+        'emailChangeExpiresAt',
+        'instagramBioChallenge',
+        'identityVerifiedAt',
+        'verifiedOnly',
+        'theme',
+        'lastActiveAt',
+        'location',
+    ].map((field) => [field, 0])
+)
+
+/**
+ * Builds the feed aggregation: nearby candidates passing the hard filters (gender, move-in,
+ * age, verification, not blocked or already swiped), with images, ranked by score.
+ * @param currUser - Viewing user.
+ * @param today - Reference date.
+ * @param extraExcludedIds - More user ids to exclude (e.g. blocked users).
+ * @returns The aggregation pipeline.
+ */
 function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) {
     const genderPreferences = mapGenderPreferences(currUser.genderPreferences)
     const currUserId = currUser._id
@@ -426,11 +524,17 @@ function buildFeedPipeline(currUser, today = new Date(), extraExcludedIds = []) 
                 existingMatch: 0,
                 userAge: 0,
                 distanceMeters: 0,
+                ...PRIVATE_FEED_FIELDS,
             },
         },
     ]
 }
 
+/**
+ * Shapes ranked candidates into the feed response keyed by email.
+ * @param candidates - Aggregation results.
+ * @returns Users, `[email, score]` pairs and sorted images.
+ */
 function formatFeedResponse(candidates) {
     const compatibleUsers = {}
     const scoring = []
@@ -443,12 +547,7 @@ function formatFeedResponse(candidates) {
             socialConnections: publicSocialConnections(user),
         }
         scoring.push([user.email, score])
-        images[user.email] = (userImages || []).slice().sort((a, b) => {
-            const orderA = Number.isFinite(a?.order) ? a.order : Number.MAX_SAFE_INTEGER
-            const orderB = Number.isFinite(b?.order) ? b.order : Number.MAX_SAFE_INTEGER
-            if (orderA !== orderB) return orderA - orderB
-            return String(a?._id || '').localeCompare(String(b?._id || ''))
-        })
+        images[user.email] = sortImagesByOrder(userImages)
     }
 
     return { compatibleUsers, scoring, images }

@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Account deletion with a full cascade of the user's data.
+ */
+
 const Image = require('../models/imageModels')
 const Match = require('../models/matchModels')
 const Chat = require('../models/chatModels')
@@ -7,12 +11,15 @@ const ListingInvite = require('../models/listingInviteModels')
 const Block = require('../models/blockModels')
 const Report = require('../models/reportModels')
 const User = require('../models/userModels')
-const { deleteObject, extractKeyFromUrl } = require('./storage')
+const { deleteImageByUrl } = require('./storage')
 const { invalidateChatCache, invalidateFeedCache } = require('./redis')
 
 /**
- * Hard-delete a user and cascade related PadPal data.
- * Best-effort for S3 / Redis; DB rows are always removed when present.
+ * Hard-deletes a user and cascades their images, matches, chats, conversations, invites,
+ * owned listings (and everything attached to them), tenancies, blocks and reports.
+ * Photo storage (Blob or S3) and Redis cleanup is best-effort; database rows are always removed.
+ * @param userId - User to delete.
+ * @returns The number of user documents deleted (0 or 1).
  */
 async function deleteAccountData(userId) {
     const id = userId
@@ -20,13 +27,10 @@ async function deleteAccountData(userId) {
     const images = await Image.find({ owner: id })
     await Promise.all(
         images.map(async (imageDoc) => {
-            const key = extractKeyFromUrl(imageDoc.image)
-            if (key) {
-                try {
-                    await deleteObject(key)
-                } catch (err) {
-                    console.error('[deleteAccount] S3 delete failed:', err.message)
-                }
+            try {
+                await deleteImageByUrl(imageDoc.image)
+            } catch (err) {
+                console.error('[deleteAccount] photo delete failed:', err.message)
             }
         })
     )

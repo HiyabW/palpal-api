@@ -25,8 +25,8 @@ const jwksCache = new Map()
 
 /**
  * Accepted token audiences for a provider, from its env var.
- * @param {string} provider
- * @returns {string[]}
+ * @param provider - `apple` or `google`.
+ * @returns Client IDs, first one used by the web client.
  */
 function audiencesFor(provider) {
     return String(process.env[PROVIDERS[provider].audienceEnv] || '')
@@ -37,8 +37,8 @@ function audiencesFor(provider) {
 
 /**
  * Whether a provider's feature flag is on. Off unless set to 1/true/yes.
- * @param {string} provider
- * @returns {boolean}
+ * @param provider - `apple` or `google`.
+ * @returns True when the flag is on.
  */
 function isProviderEnabled(provider) {
     const raw = String(process.env[PROVIDERS[provider].flagEnv] || '').trim().toLowerCase()
@@ -47,8 +47,8 @@ function isProviderEnabled(provider) {
 
 /**
  * Whether a provider is switched on and has at least one client ID configured.
- * @param {string} provider
- * @returns {boolean}
+ * @param provider - `apple` or `google`.
+ * @returns True when the provider can be used.
  */
 function isProviderConfigured(provider) {
     return Boolean(PROVIDERS[provider]) && isProviderEnabled(provider) && audiencesFor(provider).length > 0
@@ -56,9 +56,14 @@ function isProviderConfigured(provider) {
 
 /**
  * Client IDs the web app needs, null for providers that are off or not set up.
- * @returns {{ apple: { clientId: string } | null, google: { clientId: string } | null }}
+ * @returns `{ apple, google }`, each `{ clientId }` or null.
  */
 function publicSsoConfig() {
+    /**
+     * Public config for one provider.
+     * @param provider - `apple` or `google`.
+     * @returns `{ clientId }` or null.
+     */
     const clientFor = (provider) =>
         isProviderConfigured(provider) ? { clientId: audiencesFor(provider)[0] } : null
     return { apple: clientFor('apple'), google: clientFor('google') }
@@ -66,9 +71,10 @@ function publicSsoConfig() {
 
 /**
  * Fetches and caches a provider's signing keys.
- * @param {string} provider
- * @param {{ force?: boolean }} [options] force skips the cache
- * @returns {Promise<object[]>} JWKs
+ * @param provider - `apple` or `google`.
+ * @param options - Fetch options.
+ * @param options.force - Skip the cache.
+ * @returns The provider's JWKs.
  */
 async function fetchJwks(provider, { force = false } = {}) {
     const cached = jwksCache.get(provider)
@@ -82,9 +88,9 @@ async function fetchJwks(provider, { force = false } = {}) {
 
 /**
  * Finds the signing key for a token, refetching once for rotated keys.
- * @param {string} provider
- * @param {string} kid key id from the token header
- * @returns {Promise<import('crypto').KeyObject>}
+ * @param provider - `apple` or `google`.
+ * @param kid - Key id from the token header.
+ * @returns The public key.
  */
 async function publicKeyFor(provider, kid) {
     let key = (await fetchJwks(provider)).find((entry) => entry.kid === kid)
@@ -95,9 +101,9 @@ async function publicKeyFor(provider, kid) {
 
 /**
  * Compares the token nonce with the client's raw nonce or its sha256.
- * @param {string|undefined} tokenNonce
- * @param {string} nonce
- * @returns {boolean}
+ * @param tokenNonce - Nonce claim from the token.
+ * @param nonce - Raw nonce the client generated.
+ * @returns True when they match.
  */
 function nonceMatches(tokenNonce, nonce) {
     if (!tokenNonce || !nonce) return false
@@ -108,10 +114,10 @@ function nonceMatches(tokenNonce, nonce) {
 /**
  * Verify an Apple or Google ID token and return the account it proves.
  * Apple's native SDK puts sha256(nonce) in the token; the JS SDKs put the raw nonce.
- * @param {'apple'|'google'} provider
- * @param {string} idToken
- * @param {string} nonce
- * @returns {Promise<{ sub: string, email: string|null, emailVerified: boolean, name: string }>}
+ * @param provider - `apple` or `google`.
+ * @param idToken - ID token from the provider.
+ * @param nonce - Raw nonce the client generated.
+ * @returns `{ sub, email, emailVerified, name }` from the token.
  */
 async function verifySsoIdToken(provider, idToken, nonce) {
     if (!isProviderConfigured(provider)) {

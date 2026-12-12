@@ -1,20 +1,36 @@
 /**
- * Move-in date + ± months flexibility (KAN-125).
- * One-sided: viewer window vs candidate preferred date.
+ * @fileoverview Move-in date matching with ± months of flexibility (KAN-125). Matching is
+ * one-sided: the viewer's window against the candidate's preferred date.
  */
 
+/**
+ * Parses a date value.
+ * @param value - Date, string or timestamp.
+ * @returns The date, or null when missing or invalid.
+ */
 function toDate(value) {
     if (!value) return null
     const date = value instanceof Date ? value : new Date(value)
     return Number.isFinite(date.getTime()) ? date : null
 }
 
+/**
+ * Truncates a date to midnight UTC.
+ * @param date - Date.
+ * @returns A new date at 00:00 UTC.
+ */
 function startOfUtcDay(date) {
     return new Date(
         Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
     )
 }
 
+/**
+ * Absolute difference in calendar months between two dates.
+ * @param dateA - First date.
+ * @param dateB - Second date.
+ * @returns The month difference, or Infinity when either date is invalid.
+ */
 function calendarMonthDelta(dateA, dateB) {
     const a = toDate(dateA)
     const b = toDate(dateB)
@@ -25,6 +41,12 @@ function calendarMonthDelta(dateA, dateB) {
     )
 }
 
+/**
+ * Whether two dates fall on the same UTC day.
+ * @param dateA - First date.
+ * @param dateB - Second date.
+ * @returns True for the same day.
+ */
 function isSameCalendarDay(dateA, dateB) {
     const a = toDate(dateA)
     const b = toDate(dateB)
@@ -36,6 +58,11 @@ function isSameCalendarDay(dateA, dateB) {
     )
 }
 
+/**
+ * Clamps a flexibility value to whole months from 0 to 12.
+ * @param raw - Raw value.
+ * @returns The months of flexibility.
+ */
 function normalizeFlexibility(raw) {
     const n = Number(raw)
     if (!Number.isFinite(n)) return 0
@@ -43,8 +70,11 @@ function normalizeFlexibility(raw) {
 }
 
 /**
- * Inclusive UTC window around preferred move-in date.
- * flexibilityMonths = 0 → that calendar day only.
+ * Builds the inclusive UTC window around a preferred move-in date; zero flexibility means
+ * that calendar day only.
+ * @param preferredDate - Preferred move-in date.
+ * @param flexibilityMonths - Months of flexibility either side (0-12).
+ * @returns The window start, end and normalized flexibility, or null for an invalid date.
  */
 function moveInWindow(preferredDate, flexibilityMonths) {
     const center = toDate(preferredDate)
@@ -59,8 +89,11 @@ function moveInWindow(preferredDate, flexibilityMonths) {
 }
 
 /**
- * Hard filter: candidate preferred date must fall inside viewer's ± window,
- * and not be in the past relative to `today`.
+ * Hard filter: the candidate's date must fall inside the viewer's window and not be in the past.
+ * @param viewer - Viewing user with `expectedMoveOut` and `moveInFlexibilityMonths`.
+ * @param candidateDate - Candidate's preferred move-in date.
+ * @param today - Reference date.
+ * @returns True when the candidate passes.
  */
 function candidateInMoveInWindow(viewer, candidateDate, today = new Date()) {
     const preferred = toDate(viewer?.expectedMoveOut)
@@ -79,8 +112,11 @@ function candidateInMoveInWindow(viewer, candidateDate, today = new Date()) {
 }
 
 /**
- * Soft score 0–5. Exact preferred day = 5; falls off toward window edge.
- * Callers should hard-filter first; returns 0 when outside window.
+ * Soft score from 0 to 5: 5 for the exact preferred day, falling toward 1 at the window edge
+ * and 0 outside it. Callers should hard-filter first.
+ * @param viewer - Viewing user.
+ * @param candidateDate - Candidate's preferred move-in date.
+ * @returns The score.
  */
 function moveInScore(viewer, candidateDate) {
     const preferred = toDate(viewer?.expectedMoveOut)
@@ -100,12 +136,15 @@ function moveInScore(viewer, candidateDate) {
 }
 
 /**
- * Mongo match bounds for the viewer's window ∩ future dates.
+ * Mongo `$match` bounds for the viewer's window intersected with future dates. Users without
+ * a date keep the legacy "any future date" filter.
+ * @param viewer - Viewing user.
+ * @param today - Reference date.
+ * @returns A filter on `expectedMoveOut`.
  */
 function moveInMatchFilter(viewer, today = new Date()) {
     const preferred = toDate(viewer?.expectedMoveOut)
     if (!preferred) {
-        // Legacy users without a date: keep previous “must have a future date” gate.
         return { expectedMoveOut: { $gt: today } }
     }
     const window = moveInWindow(preferred, viewer?.moveInFlexibilityMonths)

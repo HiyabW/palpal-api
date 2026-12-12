@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Match model: a swipe between users or on a listing, and whether it was a like.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

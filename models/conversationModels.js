@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Conversation model: direct or group chat threads, such as a listing household.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

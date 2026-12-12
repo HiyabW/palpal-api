@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Listing model: a Rooms vacancy with its details, photos and tenants.
+ */
+
 const mongoose = require('mongoose')
 const Schema = mongoose.Schema
 const User = require('./userModels')

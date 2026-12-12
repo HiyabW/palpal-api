@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Shared profile update logic for onboarding and settings.
+ */
+
 const createError = require('http-errors')
 const User = require('../models/userModels')
 const { normalizeUsername, hasSlimOnboardingComplete } = require('./onboarding')
@@ -9,6 +13,9 @@ const { assertPhoneAvailable } = require('./uniquePhone')
 const { loadPinterestBoard } = require('./pinterestBoard')
 const { generateDefaultBio, isBlank } = require('./defaultBio')
 
+/**
+ * Profile fields a client may set directly.
+ */
 const PROFILE_FIELD_KEYS = [
     'phone',
     'name',
@@ -35,12 +42,12 @@ const PROFILE_FIELD_KEYS = [
 ]
 
 /**
- * Apply allowlisted profile fields for the authenticated user.
- * Shared by POST /auth/survey and PATCH /auth/profile.
- *
- * @param {string|import('mongoose').Types.ObjectId} userId
- * @param {Record<string, unknown>} body - validated request body (may include username)
- * @returns {Promise<{ user: import('mongoose').Document, isOnboarded: boolean, updated: object }>}
+ * Applies allowlisted profile fields for the signed-in user (POST /auth/survey and
+ * PATCH /auth/profile): validates username, prompts, neighborhood, phone and Pinterest board,
+ * marks onboarding complete (writing a starter bio if blank), and invalidates the feed cache.
+ * @param {string|import('mongoose').Types.ObjectId} userId - Signed-in user id.
+ * @param {Record<string, unknown>} body - Validated request body.
+ * @returns {Promise<{ user: import('mongoose').Document, isOnboarded: boolean, updated: object }>} The saved user, onboarding state and update result.
  */
 async function applyProfileUpdate(userId, body) {
     const allowedFields = {}

@@ -6,8 +6,8 @@ const User = require('../models/userModels')
 
 /**
  * Unique placeholder email for SSO accounts without a usable email.
- * @param {string} provider
- * @returns {string}
+ * @param provider - `apple` or `google`.
+ * @returns A unique `@users.padpal.local` address.
  */
 function syntheticEmailForSso(provider) {
     return `sso.${provider}.${crypto.randomBytes(6).toString('hex')}@users.padpal.local`
@@ -15,10 +15,10 @@ function syntheticEmailForSso(provider) {
 
 /**
  * Find the user for a verified SSO identity, linking by verified email or creating one.
- * @param {'apple'|'google'} provider
- * @param {{ sub: string, email: string|null, emailVerified: boolean, name: string }} identity
- * @param {string} [displayName] name the client got from the provider (Apple sends it once)
- * @returns {Promise<{ user: import('mongoose').Document, created: boolean }>}
+ * @param provider - `apple` or `google`.
+ * @param identity - Verified `{ sub, email, emailVerified, name }` from the token.
+ * @param displayName - Name the client got from the provider (Apple sends it once).
+ * @returns `{ user, created }`.
  */
 async function findOrCreateSsoUser(provider, identity, displayName) {
     const linked = await User.findOne({

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Match routes: person and listing swipes, mutual-match checks and the
+ * match_created realtime event.
+ */
+
 const express = require('express')
 const router = express.Router()
 const createError = require('http-errors')
@@ -20,6 +25,13 @@ const {
     resolveListingMatch,
 } = require('../helpers/listingRooms')
 
+/**
+ * Sends match_created to both users when a like completes a mutual match.
+ * @param fromUserId - User who just swiped.
+ * @param toUserId - User they swiped on.
+ * @param isPositiveSwipe - Whether the swipe was a like.
+ * @returns Resolves once events are sent and the chat cache is cleared.
+ */
 async function emitMatchCreatedIfMutual(fromUserId, toUserId, isPositiveSwipe) {
     if (!isPositiveSwipe) return
 
