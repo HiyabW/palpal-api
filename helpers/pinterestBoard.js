@@ -1,11 +1,11 @@
 /**
- * @fileoverview Reads a public Pinterest board (name and up to ten pins) from a board or pin.it
+ * @fileoverview Reads a public Pinterest board (name and up to five pins) from a board or pin.it
  * short link through Pinterest's public widget API, with strict URL and host validation.
  */
 
 const createError = require('http-errors')
 
-const MAX_PINS = 10
+const MAX_PINS = 5
 const FETCH_TIMEOUT_MS = 8000
 const USER_AGENT = 'Mozilla/5.0 (compatible; PadPal/1.0; +https://padpal-web.vercel.app)'
 
