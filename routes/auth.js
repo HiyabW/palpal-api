@@ -74,6 +74,7 @@ const {
 } = require('../helpers/socialOAuth')
 const { publicSsoConfig, verifySsoIdToken } = require('../helpers/ssoVerify')
 const { findOrCreateSsoUser } = require('../helpers/ssoAccount')
+const { signupPrefill } = require('../helpers/signupPrefill')
 const validate = require('../helpers/validate')
 const { authLimiter, phoneVerifyLimiter } = require('../helpers/rateLimit')
 
@@ -294,6 +295,10 @@ router.post('/sso', authLimiter, validate(ssoSignInSchema), asyncHandler(async (
         created,
         ...nativeTokenFields(req, { accessToken, refreshToken }),
     })
+}))
+
+router.post('/prefill', verifyAccessToken, asyncHandler(async (req, res) => {
+    res.send(await signupPrefill(req.user._id))
 }))
 
 router.post('/survey', verifyAccessToken, validate(surveySchema), asyncHandler(async (req, res) => {

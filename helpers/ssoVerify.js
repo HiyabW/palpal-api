@@ -117,7 +117,7 @@ function nonceMatches(tokenNonce, nonce) {
  * @param provider - `apple` or `google`.
  * @param idToken - ID token from the provider.
  * @param nonce - Raw nonce the client generated.
- * @returns `{ sub, email, emailVerified, name }` from the token.
+ * @returns `{ sub, email, emailVerified, name, picture }` from the token.
  */
 async function verifySsoIdToken(provider, idToken, nonce) {
     if (!isProviderConfigured(provider)) {
@@ -144,6 +144,7 @@ async function verifySsoIdToken(provider, idToken, nonce) {
         email: claims.email ? String(claims.email).toLowerCase() : null,
         emailVerified: claims.email_verified === true || claims.email_verified === 'true',
         name: typeof claims.name === 'string' ? claims.name : '',
+        picture: typeof claims.picture === 'string' ? claims.picture : null,
     }
 }
 
